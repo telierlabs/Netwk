@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<title>Ruang kendali</title>
+<style>
+:root {
+  --bg: #f4f5f7; --card: #ffffff; --tx: #14171f; --mu: #667085; --bd: #e4e7ec;
+  --ac: #2f5bea; --ok: #12a05c; --bad: #d92d20; --warn: #c27803; --soft: #eef1f6;
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #0e1116; --card: #171b23; --tx: #eef1f6; --mu: #9aa4b5; --bd: #262c37; --ac: #7b9bff; --ok: #3ccf88; --bad: #ff6b60; --warn: #f0b04a; --soft: #1e2430; }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--tx); font-family: var(--font); -webkit-text-size-adjust: 100%; }
+body { padding: 0 max(14px, env(safe-area-inset-left)) 40px max(14px, env(safe-area-inset-right)); }
+.wrap { max-width: 980px; margin: 0 auto; }
+h1 { font-size: 20px; margin: 0; letter-spacing: -.01em; }
+h2 { font-size: 13px; margin: 0 0 10px; color: var(--mu); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
+.top { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 16px 0 10px; position: sticky; top: 0; background: var(--bg); z-index: 5; }
+.top small { color: var(--mu); font-size: 12px; display: block; margin-top: 2px; }
+button { font: inherit; cursor: pointer; border: 0; border-radius: 10px; padding: 9px 14px; background: var(--ac); color: #fff; font-weight: 600; font-size: 14px; }
+button.ghost { background: var(--soft); color: var(--tx); }
+button:disabled { opacity: .5; }
+input { font: inherit; width: 100%; padding: 12px; border-radius: 10px; border: 1px solid var(--bd); background: var(--card); color: var(--tx); font-size: 16px; }
+section { margin-top: 18px; }
+.grid { display: grid; gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 700px) { .grid.g3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } .grid.g4 { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.card { background: var(--card); border: 1px solid var(--bd); border-radius: 14px; padding: 14px; min-width: 0; }
+.k { font-size: 12px; color: var(--mu); }
+.v { font-size: 22px; font-weight: 700; margin-top: 4px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.v.sm { font-size: 17px; }
+.s { font-size: 12px; color: var(--mu); margin-top: 3px; }
+.pos { color: var(--ok); } .neg { color: var(--bad); }
+.alert { padding: 11px 13px; border-radius: 12px; font-size: 14px; margin-bottom: 8px; border: 1px solid var(--bd); background: var(--card); }
+.alert.bad { border-color: var(--bad); color: var(--bad); } .alert.warn { border-color: var(--warn); color: var(--warn); }
+table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+th { text-align: left; font-size: 12px; color: var(--mu); font-weight: 600; padding: 6px 6px 8px 0; }
+td { padding: 9px 6px 9px 0; border-top: 1px solid var(--bd); }
+th.r, td.r { text-align: right; padding-right: 0; }
+.scroll { overflow-x: auto; }
+.bar { height: 8px; border-radius: 99px; background: var(--soft); overflow: hidden; margin-top: 5px; }
+.bar i { display: block; height: 100%; background: var(--ac); border-radius: 99px; }
+.row { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; }
+.row + .row { margin-top: 10px; }
+.legend { display: flex; gap: 14px; font-size: 12px; color: var(--mu); margin-top: 6px; }
+.legend b { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+.inline { display: flex; gap: 8px; margin-top: 10px; }
+.inline input { flex: 1; min-width: 0; }
+#login { max-width: 380px; margin: 14vh auto 0; }
+#login .card { display: grid; gap: 10px; padding: 18px; }
+.err { color: var(--bad); font-size: 13px; min-height: 18px; }
+.hide { display: none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div id="login">
+    <div class="card">
+      <h1>Ruang kendali</h1>
+      <input id="em" type="email" autocomplete="username" placeholder="Email" inputmode="email">
+      <input id="pn" type="password" autocomplete="current-password" placeholder="PIN">
+      <div class="err" id="lerr"></div>
+      <button id="lbtn">Masuk</button>
+    </div>
+  </div>
+
+  <div id="app" class="hide">
+    <div class="top">
+      <div><h1>Ruang kendali</h1><small id="upd">Memuat…</small></div>
+      <div style="display:flex;gap:8px"><button class="ghost" id="rf">Perbarui</button><button class="ghost" id="lo">Keluar</button></div>
+    </div>
+
+    <div id="alerts"></div>
+
+    <section><h2>Hari ini</h2><div class="grid g4" id="today"></div></section>
+    <section><h2>Uang (rupiah)</h2><div class="card scroll"><table id="money"></table></div>
+      <div class="s" style="margin-top:6px">Untung = pemasukan − biaya DOKU − biaya AI. Belum termasuk Firebase, Vercel, gaji.</div></section>
+    <section><h2>Saldo Runware</h2><div class="card" id="rw"></div></section>
+    <section><h2>Pengguna</h2><div class="grid g4" id="users"></div></section>
+    <section><h2>Langganan aktif</h2><div class="grid g4" id="subs"></div></section>
+    <section><h2>Per paket (30 hari)</h2><div class="card scroll"><table id="plans"></table></div></section>
+    <section><h2>Pemasukan vs biaya AI (14 hari)</h2><div class="card"><div id="chart"></div>
+      <div class="legend"><span><b style="background:var(--ok)"></b>Pemasukan</span><span><b style="background:var(--bad)"></b>Biaya AI</span></div></div></section>
+    <section><h2>Biaya AI per model (30 hari)</h2><div class="card" id="models"></div></section>
+    <section><h2>User gratis</h2><div class="grid g3" id="free"></div></section>
+    <section><h2>10 user paling boros (periode ini)</h2><div class="card scroll"><table id="top"></table></div></section>
+    <div class="s" style="margin-top:16px" id="foot"></div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var API = '/api/cy-ops';
+  var $ = function (id) { return document.getElementById(id); };
+  var token = '';
+  try { token = sessionStorage.getItem('cyops') || ''; } catch (e) {}
+  var timer = null, busy = false;
+
+  var NAMES = {
+    deepseek_v4_flash: 'DeepSeek V4 Flash', openai_gpt_6_luna: 'GPT-6 Luna', anthropic_claude_haiku_5_5: 'Claude Haiku',
+    google_gemini_3_1_flash_lite: 'Gemini Flash Lite', google_gemma_4_31b: 'Gemma 4', minimax_m3_1_flash: 'MiniMax',
+    zai_glm_5_3_flash: 'GLM', anthropic_claude_sonnet_5_5: 'Claude Sonnet', xai_grok_4_3: 'Grok', alibaba_qwen_4_max: 'Qwen',
+    google_gemini_4_hydrogen: 'Hydrogen', moonshotai_kimi_k3_1_pro: 'Kimi', anthropic_claude_opus_5_5: 'Claude Opus',
+    google_gemini_4_neon: 'Neon', anthropic_claude_fable_5_2: 'Fable', openai_gpt_6_3_astra: 'Astra',
+    small: 'Panggilan kecil', img: 'Gambar', vid: 'Video', voice: 'Suara'
+  };
+  var PLAN = { free: 'Gratis', lite: 'Lite', plus: 'Plus', pro: 'Pro' };
+
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function rp(n) { n = Math.round(n || 0); return (n < 0 ? '-' : '') + 'Rp' + Math.abs(n).toLocaleString('id-ID'); }
+  function usd(n) { return '$' + (n || 0).toFixed(n >= 100 ? 0 : 2); }
+  function nf(n) { return Math.round(n || 0).toLocaleString('id-ID'); }
+  function cls(n) { return n > 0 ? 'pos' : n < 0 ? 'neg' : ''; }
+  function stat(k, v, s, c) { return '<div class="card"><div class="k">' + esc(k) + '</div><div class="v ' + (c || '') + '">' + v + '</div>' + (s ? '<div class="s">' + s + '</div>' : '') + '</div>'; }
+
+  function api(body) {
+    return fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-ops-token': token }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { st: r.status, j: j }; }); });
+  }
+
+  function showLogin(msg) {
+    token = ''; try { sessionStorage.removeItem('cyops'); } catch (e) {}
+    clearInterval(timer);
+    $('app').classList.add('hide'); $('login').classList.remove('hide');
+    $('lerr').textContent = msg || '';
+  }
+
+  function login() {
+    var b = $('lbtn'); b.disabled = true; $('lerr').textContent = '';
+    api({ action: 'login', email: $('em').value, pin: $('pn').value }).then(function (r) {
+      b.disabled = false;
+      if (r.st === 200 && r.j.token) {
+        token = r.j.token; try { sessionStorage.setItem('cyops', token); } catch (e) {}
+        $('pn').value = ''; start();
+      } else $('lerr').textContent = r.j.error || 'Gagal masuk';
+    }).catch(function () { b.disabled = false; $('lerr').textContent = 'Tidak bisa terhubung'; });
+  }
+
+  function start() {
+    $('login').classList.add('hide'); $('app').classList.remove('hide');
+    load();
+    clearInterval(timer);
+    timer = setInterval(function () { if (!document.hidden) load(); }, 20000);
+  }
+
+  function load() {
+    if (busy) return; busy = true;
+    api({ action: 'data' }).then(function (r) {
+      busy = false;
+      if (r.st === 401) return showLogin('Sesi habis, masuk lagi');
+      if (r.st !== 200) { $('upd').textContent = 'Gagal memuat data'; return; }
+      render(r.j);
+    }).catch(function () { busy = false; $('upd').textContent = 'Tidak bisa terhubung'; });
+  }
+
+  function render(d) {
+    var t = d.money.today;
+    $('upd').textContent = 'Diperbarui ' + new Date(d.now).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) + ' · otomatis tiap 20 detik';
+
+    $('alerts').innerHTML = (d.alerts || []).map(function (a) { return '<div class="alert ' + a.level + '">' + esc(a.text) + '</div>'; }).join('');
+
+    $('today').innerHTML =
+      stat('Pemasukan', rp(t.rev), t.rev ? 'bersih ' + rp(t.net) : 'belum ada') +
+      stat('Biaya AI', rp(t.ai), usd(d.ai.todayUsd)) +
+      stat('Untung hari ini', rp(t.profit), '', cls(t.profit)) +
+      stat('User aktif (chat)', nf(d.users.activeToday), nf(d.users.msgsToday) + ' pesan');
+
+    function mrow(label, m) {
+      return '<tr><td>' + label + '</td><td class="r">' + rp(m.rev) + '</td><td class="r">' + rp(m.fee) + '</td><td class="r">' + rp(m.ai) + '</td><td class="r ' + cls(m.profit) + '"><b>' + rp(m.profit) + '</b></td></tr>';
+    }
+    $('money').innerHTML = '<tr><th>Periode</th><th class="r">Masuk</th><th class="r">DOKU</th><th class="r">AI</th><th class="r">Untung</th></tr>' +
+      mrow('Hari ini', d.money.today) + mrow('7 hari', d.money.d7) + mrow('30 hari', d.money.d30) + mrow('Semua', d.money.all);
+
+    var rw = d.runware, rwh = '';
+    if (rw.set) {
+      rwh += '<div class="row"><span>Sisa perkiraan</span><b>' + usd(rw.remaining) + ' · ' + rp(rw.remaining * d.kurs) + '</b></div>' +
+        '<div class="row"><span>Terpakai sejak diisi</span><span>' + usd(rw.spentSince) + '</span></div>' +
+        '<div class="row"><span>Rata-rata per hari (7 hari)</span><span>' + usd(rw.avgDaily7) + '</span></div>' +
+        '<div class="row"><span>Cukup untuk</span><b class="' + (rw.daysLeft !== null && rw.daysLeft < 7 ? 'neg' : '') + '">' + (rw.daysLeft === null ? 'belum ada pemakaian' : Math.floor(rw.daysLeft) + ' hari') + '</b></div>' +
+        '<div class="s" style="margin-top:8px">Diisi ' + new Date(rw.at).toLocaleString('id-ID') + ' (saldo saat itu ' + usd(rw.balance) + ')</div>';
+    } else rwh += '<div class="s">Belum diisi. Lihat saldo di dasbor Runware, tulis angkanya (dolar) di bawah. Sisa hari dihitung otomatis dari biaya yang tercatat.</div>';
+    rwh += '<div class="inline"><input id="rwi" inputmode="decimal" placeholder="Saldo Runware sekarang, dolar (mis. 240.50)"><button id="rwb">Simpan</button></div>' +
+      '<div class="s" style="margin-top:6px">Isi lagi setiap habis top up atau mau mencocokkan dengan angka asli Runware.</div>';
+    $('rw').innerHTML = rwh;
+    $('rwb').onclick = function () {
+      var v = parseFloat(String($('rwi').value).replace(',', '.'));
+      if (!(v >= 0)) return;
+      api({ action: 'setBalance', balance: v }).then(load);
+    };
+
+    var u = d.users;
+    $('users').innerHTML =
+      stat('Total user', nf(u.total), 'login 7 hari: ' + nf(u.login7)) +
+      stat('Daftar baru', nf(u.newToday), '7 hari ' + nf(u.new7) + ' · 30 hari ' + nf(u.new30)) +
+      stat('Login hari ini', nf(u.loginToday)) +
+      stat('Beli langganan', nf(d.subs.payersEver) + ' orang', 'konversi ' + d.subs.conversion.toFixed(2) + '%');
+
+    var sb = d.subs.byPlan;
+    function sp(id) { return stat(PLAN[id], nf(sb[id].weekly + sb[id].monthly), 'mingguan ' + sb[id].weekly + ' · bulanan ' + sb[id].monthly); }
+    $('subs').innerHTML = sp('lite') + sp('plus') + sp('pro') +
+      stat('Total aktif', nf(d.subs.active), 'habis ≤3 hari: ' + nf(d.subs.expiringSoon) + ' · sudah berhenti: ' + nf(d.subs.ended));
+
+    $('plans').innerHTML = '<tr><th>Paket</th><th class="r">User</th><th class="r">Masuk</th><th class="r">Biaya AI</th><th class="r">Untung</th><th class="r">Biaya/pesan</th></tr>' +
+      d.plans.map(function (p) {
+        var net = p.rev30 - p.ai30;
+        return '<tr><td>' + PLAN[p.id] + '</td><td class="r">' + nf(p.users) + '</td><td class="r">' + rp(p.rev30) + '</td><td class="r">' + rp(p.ai30) + '</td><td class="r ' + cls(net) + '">' + (p.id === 'free' ? '-' : rp(net)) + '</td><td class="r">' + rp(p.costPerMsg) + '</td></tr>';
+      }).join('');
+
+    var ch = d.chart.slice(-14), max = 1;
+    ch.forEach(function (c) { max = Math.max(max, c.rev, c.ai); });
+    var W = 560, H = 150, bw = W / ch.length, svg = '<svg viewBox="0 0 ' + W + ' ' + (H + 22) + '" width="100%" role="img" aria-label="Grafik pemasukan dan biaya AI">';
+    ch.forEach(function (c, i) {
+      var x = i * bw, h1 = c.rev / max * H, h2 = c.ai / max * H, w = bw * 0.32;
+      svg += '<rect x="' + (x + bw * 0.15) + '" y="' + (H - h1) + '" width="' + w + '" height="' + Math.max(h1, c.rev ? 2 : 0) + '" rx="2" fill="var(--ok)"></rect>' +
+        '<rect x="' + (x + bw * 0.15 + w + 2) + '" y="' + (H - h2) + '" width="' + w + '" height="' + Math.max(h2, c.ai ? 2 : 0) + '" rx="2" fill="var(--bad)"></rect>' +
+        '<text x="' + (x + bw / 2) + '" y="' + (H + 15) + '" font-size="10" text-anchor="middle" fill="var(--mu)">' + c.d.slice(8) + '</text>';
+    });
+    $('chart').innerHTML = svg + '</svg><div class="s">Skala tertinggi: ' + rp(max) + ' per hari</div>';
+
+    var mm = d.ai.byModel, mx = mm.length ? mm[0].idr : 1;
+    $('models').innerHTML = mm.length ? mm.map(function (m) {
+      return '<div class="row" style="display:block"><div class="row"><span>' + esc(NAMES[m.k] || m.k) + '</span><b>' + rp(m.idr) + '</b></div><div class="bar"><i style="width:' + Math.max(2, m.idr / mx * 100) + '%"></i></div></div>';
+    }).join('') + '<div class="s" style="margin-top:10px">Gambar ' + nf(d.ai.media.img) + ' · video ' + nf(d.ai.media.vid) + ' · suara ' + nf(d.ai.media.voice) + ' huruf (30 hari)</div>' : '<div class="s">Belum ada pemakaian tercatat.</div>';
+
+    $('free').innerHTML = stat('User gratis', nf(d.free.users)) +
+      stat('Total biaya mereka', rp(d.free.allIdr), 'sejak pencatatan') +
+      stat('Rata-rata per user', rp(d.free.perUserIdr));
+
+    $('top').innerHTML = d.top.length ? '<tr><th>User</th><th>Paket</th><th class="r">Biaya</th><th class="r">Jatah</th></tr>' +
+      d.top.map(function (x) { return '<tr><td>' + esc(x.email) + '</td><td>' + (PLAN[x.plan] || x.plan) + '</td><td class="r">' + usd(x.usd) + '</td><td class="r ' + (x.pct >= 90 ? 'neg' : '') + '">' + x.pct + '%</td></tr>'; }).join('') : '<tr><td class="s">Belum ada data.</td></tr>';
+
+    $('foot').textContent = 'Kurs Rp' + nf(d.kurs) + ' per dolar · biaya DOKU Rp' + nf(d.dokuFee) + ' per transaksi · biaya AI = biaya asli yang dilaporkan Runware.';
+  }
+
+  $('lbtn').onclick = login;
+  $('pn').addEventListener('keydown', function (e) { if (e.key === 'Enter') login(); });
+  $('rf').onclick = load;
+  $('lo').onclick = function () { showLogin(''); };
+  if (token) start();
+})();
+</script>
+</body>
+</html>
