@@ -1,0 +1,506 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<title>Ruang kendali</title>
+<style>
+:root {
+  --bg: #f2f2f0; --card: #fbfbfa; --tx: #1f2123; --mu: #6b6e72; --bd: #dededa;
+  --ac: #4a4d52; --acx: #ffffff; --ok: #2f7d57; --bad: #b3392f; --warn: #98650f; --soft: #e9e9e6;
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --bg: #232527; --card: #2d2f32; --tx: #ececea; --mu: #a2a5aa; --bd: #3d4044; --ac: #d6d7d9; --acx: #232527; --ok: #66c99a; --bad: #f08a80; --warn: #e3b45a; --soft: #383b3f; }
+}
+:root[data-theme="dark"] { --bg: #232527; --card: #2d2f32; --tx: #ececea; --mu: #a2a5aa; --bd: #3d4044; --ac: #d6d7d9; --acx: #232527; --ok: #66c99a; --bad: #f08a80; --warn: #e3b45a; --soft: #383b3f; }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--tx); font-family: var(--font); -webkit-text-size-adjust: 100%; }
+body { padding: 0 max(14px, env(safe-area-inset-left)) 40px max(14px, env(safe-area-inset-right)); }
+.wrap { max-width: 1000px; margin: 0 auto; }
+h1 { font-size: 20px; margin: 0; letter-spacing: -.01em; }
+h2 { font-size: 13px; margin: 0 0 10px; color: var(--mu); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
+.top { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 0 8px; }
+.top small { color: var(--mu); font-size: 12px; display: block; margin-top: 2px; }
+.nav { position: sticky; top: 0; z-index: 5; background: var(--bg); display: flex; gap: 6px; overflow-x: auto; padding: 6px 0 10px; scrollbar-width: none; }
+.nav::-webkit-scrollbar { display: none; }
+.nav button { flex: none; background: var(--soft); color: var(--tx); font-weight: 600; font-size: 13px; padding: 8px 13px; }
+.nav button.on { background: var(--ac); color: var(--acx); }
+.nav .dot { display: inline-block; min-width: 16px; height: 16px; border-radius: 99px; background: var(--bad); color: #fff; font-size: 11px; line-height: 16px; text-align: center; margin-left: 5px; padding: 0 4px; }
+button { font: inherit; cursor: pointer; border: 0; border-radius: 10px; padding: 9px 14px; background: var(--ac); color: var(--acx); font-weight: 600; font-size: 14px; }
+button.ghost { background: var(--soft); color: var(--tx); }
+button:disabled { opacity: .5; }
+input, select { font: inherit; width: 100%; padding: 12px; border-radius: 10px; border: 1px solid var(--bd); background: var(--card); color: var(--tx); font-size: 16px; }
+.tab { display: none; } .tab.on { display: block; }
+section { margin-top: 18px; }
+.grid { display: grid; gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 700px) { .grid.g3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } .grid.g4 { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.card { background: var(--card); border: 1px solid var(--bd); border-radius: 14px; padding: 14px; min-width: 0; }
+.k { font-size: 12px; color: var(--mu); }
+.v { font-size: 18px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.s { font-size: 12px; color: var(--mu); margin-top: 3px; overflow-wrap: anywhere; }
+.pos { color: var(--ok); } .neg { color: var(--bad); } .mu { color: var(--mu); }
+.alert { padding: 11px 13px; border-radius: 12px; font-size: 14px; margin-bottom: 8px; border: 1px solid var(--bd); background: var(--card); }
+.alert.bad { border-color: var(--bad); color: var(--bad); } .alert.warn { border-color: var(--warn); color: var(--warn); }
+table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+th { text-align: left; font-size: 12px; color: var(--mu); font-weight: 600; padding: 6px 0 8px 10px; white-space: nowrap; }
+td { padding: 8px 0 8px 10px; border-top: 1px solid var(--bd); white-space: nowrap; }
+td:first-child, th:first-child { padding-left: 0; }
+th.r, td.r { text-align: right; }
+.scroll { overflow-x: auto; }
+.pill { display: inline-block; padding: 2px 8px; border-radius: 99px; background: var(--soft); font-size: 12px; }
+.inline { display: flex; gap: 8px; margin-top: 10px; }
+.inline input { flex: 1; min-width: 0; }
+.lbl { font-size: 12px; color: var(--mu); margin-top: 12px; }
+#login { max-width: 380px; margin: 14vh auto 0; }
+#login .card { display: grid; gap: 10px; padding: 18px; }
+.err { color: var(--bad); font-size: 13px; min-height: 18px; }
+.hide { display: none !important; }
+.note { font-size: 12px; color: var(--mu); margin-top: 6px; }
+.legend { display: flex; gap: 14px; font-size: 12px; color: var(--mu); margin-top: 6px; }
+.legend b { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+.rep { border: 1px solid var(--bd); border-radius: 12px; padding: 12px; margin-top: 10px; background: var(--card); }
+.rep p { margin: 6px 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; }
+.rep img { max-width: 100%; border-radius: 8px; margin-top: 8px; display: block; }
+.seg { display: flex; gap: 6px; }
+.seg button { flex: 1; background: var(--soft); color: var(--tx); }
+.seg button.on { background: var(--ac); color: var(--acx); }
+/* laporan investor: selalu terang supaya hasil PDF rapi */
+#rptbox { background: #fff; color: #111; border-radius: 12px; padding: 22px; margin-top: 12px; font-size: 13px; line-height: 1.5; }
+#rptbox h3 { font-size: 16px; margin: 20px 0 8px; border-bottom: 1px solid #ccc; padding-bottom: 4px; }
+#rptbox h4 { margin: 0; font-size: 22px; }
+#rptbox table { font-size: 12px; } #rptbox th { color: #555; } #rptbox td { border-top: 1px solid #ddd; }
+#rptbox .small { color: #555; font-size: 11px; }
+#rptbox .kv { display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; }
+#rptbox .kv b { text-align: right; font-variant-numeric: tabular-nums; }
+@media print {
+  body * { visibility: hidden; }
+  #rptbox, #rptbox * { visibility: visible; }
+  #rptbox { position: absolute; left: 0; top: 0; width: 100%; border-radius: 0; padding: 0; }
+  body { background: #fff; padding: 0; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div id="login">
+    <div class="card">
+      <h1>Ruang kendali</h1>
+      <input id="em" type="email" autocomplete="username" placeholder="Email" inputmode="email">
+      <input id="pn" type="password" autocomplete="current-password" placeholder="PIN">
+      <div class="err" id="lerr"></div>
+      <button id="lbtn">Masuk</button>
+    </div>
+  </div>
+
+  <div id="app" class="hide">
+    <div class="top">
+      <div><h1>Ruang kendali</h1><small id="upd">Memuat…</small></div>
+      <div style="display:flex;gap:8px"><button class="ghost" id="rf">Perbarui</button><button class="ghost" id="lo">Keluar</button></div>
+    </div>
+    <div class="nav" id="nav">
+      <button data-t="ring" class="on">Ringkasan</button>
+      <button data-t="biaya">Biaya &amp; Runware</button>
+      <button data-t="user">User</button>
+      <button data-t="lang">Langganan</button>
+      <button data-t="lap">Laporan<span class="dot hide" id="repdot">0</span></button>
+      <button data-t="inv">PDF investor</button>
+      <button data-t="atur">Pengaturan</button>
+    </div>
+
+    <!-- 1. RINGKASAN -->
+    <div class="tab on" id="t-ring">
+      <div id="alerts"></div>
+      <section><h2>Hari ini</h2><div class="grid g4" id="today"></div></section>
+      <section><h2>Uang (rupiah)</h2><div class="card scroll"><table id="money"></table></div>
+        <div class="note">Untung = pemasukan − biaya DOKU − biaya AI. Order tes tidak dihitung sebagai pemasukan. Belum termasuk Firebase, Vercel, gaji.</div></section>
+      <section><h2>Pemasukan vs biaya AI (30 hari)</h2><div class="card"><div id="chart"></div>
+        <div class="legend"><span><b style="background:var(--ok)"></b>Pemasukan (Rp)</span><span><b style="background:var(--bad)"></b>Biaya AI (Rp)</span></div></div></section>
+      <section><h2>Pengguna</h2><div class="grid g4" id="users"></div></section>
+    </div>
+
+    <!-- 2. BIAYA & RUNWARE -->
+    <div class="tab" id="t-biaya">
+      <section><h2>Runware (data asli dari Runware)</h2><div class="card" id="rw"></div></section>
+      <section><h2>Cocokkan per hari (dolar)</h2><div class="card scroll"><table id="recon"></table></div>
+        <div class="note" id="reconnote"></div></section>
+      <section><h2>Cocokkan per model sejak dicatat (dolar)</h2><div class="card scroll"><table id="reconm"></table></div></section>
+      <section><h2>Biaya AI per model (30 hari)</h2><div class="card scroll"><table id="models"></table></div></section>
+      <section><h2>Uji coba (staging / tes)</h2><div class="grid g3" id="test"></div></section>
+      <section><h2>Pemeriksaan penuh</h2><div class="card"><div class="s" style="margin:0 0 10px">Hitung ulang semua kejadian satu per satu dan bandingkan dengan ringkasan.</div><button id="vbtn">Periksa sekarang</button><div id="vres" style="margin-top:12px"></div></div></section>
+      <section><h2>Kegagalan pencatatan</h2><div class="card" id="fails"></div></section>
+    </div>
+
+    <!-- 3. USER -->
+    <div class="tab" id="t-user">
+      <section><h2>Ringkasan user dan langganan</h2><div class="grid g4" id="usum"></div></section>
+      <section><h2>Semua user</h2><div class="card scroll"><table id="ulist"></table></div>
+        <div class="note">Biaya AI = biaya asli dari Runware untuk user itu. Bayar = uang masuk dari order asli (order tes tidak dihitung). Untung = Bayar − biaya DOKU − biaya AI. User yang belum bayar tampil dengan Untung minus sebesar biaya AI-nya. Pesan = pesan masuk.</div></section>
+      <section><h2>User gratis</h2><div class="grid g3" id="free"></div></section>
+    </div>
+
+    <!-- 4. LANGGANAN -->
+    <div class="tab" id="t-lang">
+      <section><h2>Paket &amp; harga</h2><div class="card scroll"><table id="prices"></table></div>
+        <div class="note" id="pricenote"></div></section>
+      <section><h2>Langganan aktif</h2><div class="grid g4" id="subs"></div><div class="card scroll" style="margin-top:10px"><table id="sublist"></table></div></section>
+      <section><h2>Per paket (30 hari)</h2><div class="card scroll"><table id="plans"></table></div></section>
+      <section><h2>Order dibayar (DOKU)</h2><div class="card scroll"><table id="orders"></table></div></section>
+    </div>
+
+    <!-- 5. LAPORAN MASALAH -->
+    <div class="tab" id="t-lap">
+      <section><h2>Laporan masalah dari user</h2><div id="replist" class="s">Memuat…</div></section>
+    </div>
+
+    <!-- 6. PDF INVESTOR -->
+    <div class="tab" id="t-inv">
+      <section><h2>Laporan untuk investor</h2>
+        <div class="card"><div class="s" style="margin:0 0 10px">Dibuat dari data yang tercatat saja. Tekan tombol, lalu pilih "Simpan sebagai PDF" di jendela cetak.</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><button id="pbtn">Buat PDF</button><button class="ghost" id="pref">Perbarui isi laporan</button></div></div>
+        <div id="rptbox"></div></section>
+    </div>
+
+    <!-- 7. PENGATURAN -->
+    <div class="tab" id="t-atur">
+      <section><h2>Tampilan</h2><div class="card"><div class="seg" id="themeseg"><button data-th="auto">Otomatis</button><button data-th="light">Terang</button><button data-th="dark">Gelap</button></div></div></section>
+      <section><h2>Pengaturan angka</h2><div class="card">
+        <div class="lbl" style="margin-top:0">Kurs (rupiah per 1 dolar)</div>
+        <div class="inline"><input id="kurs" inputmode="decimal" placeholder="mis. 18355"><button id="kbtn">Simpan</button></div>
+        <div class="lbl">Biaya DOKU per transaksi (rupiah). Tarif resmi DOKU: Rp4.000.</div>
+        <div class="inline"><input id="fee" inputmode="decimal" placeholder="mis. 4000"><button id="fbtn">Simpan</button></div>
+        <div class="note">Berlaku untuk catatan baru. Catatan lama menyimpan kurs-nya sendiri.</div>
+        <div class="lbl">Saldo Runware manual (cadangan, hanya dipakai kalau data Runware tidak bisa dibaca). Boleh pakai tanda $.</div>
+        <div class="inline"><input id="bal" inputmode="decimal" placeholder="mis. $251.99"><button id="bbtn">Simpan</button></div>
+        <div class="err" id="serr"></div>
+      </div></section>
+      <div class="note" id="foot" style="margin-top:16px"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var API = '/api/cy-ops';
+  var $ = function (id) { return document.getElementById(id); };
+  var token = '';
+  try { token = sessionStorage.getItem('cyops') || ''; } catch (e) {}
+  var timer = null, busy = false, last = null, tab = 'ring';
+
+  var NAMES = {
+    deepseek_v4_flash: 'DeepSeek V4 Flash', openai_gpt_6_luna: 'GPT-6 Luna', anthropic_claude_haiku_5_5: 'Claude Haiku',
+    google_gemini_3_1_flash_lite: 'Gemini Flash Lite', google_gemma_4_31b: 'Gemma 4', minimax_m3_1_flash: 'MiniMax',
+    zai_glm_5_3_flash: 'GLM', anthropic_claude_sonnet_5_5: 'Claude Sonnet', xai_grok_4_3: 'Grok', alibaba_qwen_4_max: 'Qwen',
+    google_gemini_4_hydrogen: 'Hydrogen', moonshotai_kimi_k3_1_pro: 'Kimi', anthropic_claude_opus_5_5: 'Claude Opus',
+    google_gemini_4_neon: 'Neon', anthropic_claude_fable_5_2: 'Fable', openai_gpt_6_3_astra: 'Astra',
+    runware_400_6: 'FLUX (gambar)', bytedance_2_2: 'Seedance (video)',
+    small: 'Panggilan kecil', img: 'Gambar', vid: 'Video', voice: 'Suara'
+  };
+  var PLAN = { free: 'Gratis', lite: 'Lite', plus: 'Plus', pro: 'Pro' };
+
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  // Angka apa adanya. Hanya membuang "debu" floating-point di digit paling belakang, angka asli tidak dibulatkan.
+  function ex(n) {
+    n = Number(n); if (!isFinite(n) || n === 0) return '0';
+    var a = Math.abs(n), int = a >= 1 ? Math.floor(Math.log10(a)) + 1 : 0;
+    var dec = Math.max(0, Math.min(12, 15 - int));
+    var s = n.toFixed(dec); if (s.indexOf('.') >= 0) s = s.replace(/\.?0+$/, '');
+    return (s === '-0' || s === '') ? '0' : s;
+  }
+  function grp(s) { var neg = s.charAt(0) === '-'; if (neg) s = s.slice(1); var p = s.split('.'); p[0] = p[0].replace(/\B(?=(\d{3})+(?!\d))/g, '.'); return (neg ? '-' : '') + p.join(','); }
+  function rp(n) { var s = grp(ex(n)); return (s.charAt(0) === '-' ? '-Rp' + s.slice(1) : 'Rp' + s); }
+  function usd(n) { var s = ex(n); return s.charAt(0) === '-' ? '-$' + s.slice(1) : '$' + s; }
+  function nf(n) { return grp(ex(n)); }
+  function cls(n) { return n > 1e-12 ? 'pos' : n < -1e-12 ? 'neg' : ''; }
+  function stat(k, v, s, c) { return '<div class="card"><div class="k">' + esc(k) + '</div><div class="v ' + (c || '') + '">' + v + '</div>' + (s ? '<div class="s">' + s + '</div>' : '') + '</div>'; }
+  function nm(k) { return NAMES[k] || k; }
+  function tm(ms) { if (!ms) return '-'; return new Date(ms).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' }); }
+  function dt(ms) { if (!ms) return '-'; return new Date(ms).toLocaleDateString('id-ID', { timeZone: 'Asia/Jakarta', day: '2-digit', month: 'short', year: 'numeric' }); }
+  function tbl(head, rows) {
+    return '<tr>' + head.map(function (h, i) { return '<th class="' + (i ? 'r' : '') + '">' + esc(h) + '</th>'; }).join('') + '</tr>' +
+      rows.map(function (r) { return '<tr>' + r.map(function (c, i) { return '<td class="' + (i ? 'r' : '') + '">' + c + '</td>'; }).join('') + '</tr>'; }).join('');
+  }
+  function cleanNum(s) { return String(s || '').replace(/[$\sRrPp]/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.'); }
+  function diffCell(diff, tol) {
+    if (diff === null) return '<span class="mu">-</span>';
+    var ok = Math.abs(diff) <= tol;
+    return '<span class="' + (ok ? 'pos' : 'neg') + '">' + usd(diff) + (ok && diff !== 0 ? ' (wajar)' : '') + '</span>';
+  }
+
+  function api(body) {
+    return fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-ops-token': token }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { st: r.status, j: j }; }); });
+  }
+
+  /* ---------- tema ---------- */
+  function setTheme(t) {
+    try { localStorage.setItem('cytheme', t); } catch (e) {}
+    if (t === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', t);
+    Array.prototype.forEach.call(document.querySelectorAll('#themeseg button'), function (b) { b.classList.toggle('on', b.getAttribute('data-th') === t); });
+  }
+  var savedTheme = 'auto'; try { savedTheme = localStorage.getItem('cytheme') || 'auto'; } catch (e) {}
+  setTheme(savedTheme);
+  Array.prototype.forEach.call(document.querySelectorAll('#themeseg button'), function (b) { b.onclick = function () { setTheme(b.getAttribute('data-th')); }; });
+
+  /* ---------- tab ---------- */
+  function goTab(t) {
+    tab = t;
+    Array.prototype.forEach.call(document.querySelectorAll('#nav button'), function (b) { b.classList.toggle('on', b.getAttribute('data-t') === t); });
+    Array.prototype.forEach.call(document.querySelectorAll('.tab'), function (x) { x.classList.toggle('on', x.id === 't-' + t); });
+    window.scrollTo(0, 0);
+    if (t === 'lap') loadReports();
+    if (t === 'inv' && last) buildReport(last);
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('#nav button'), function (b) { b.onclick = function () { goTab(b.getAttribute('data-t')); }; });
+
+  function show(on) { $('login').classList.toggle('hide', on); $('app').classList.toggle('hide', !on); }
+  function logout() { token = ''; try { sessionStorage.removeItem('cyops'); } catch (e) {} clearInterval(timer); timer = null; show(false); }
+
+  /* ---------- grafik ---------- */
+  function drawChart(d) {
+    var mx = 0; d.chart.forEach(function (c) { mx = Math.max(mx, c.rev, c.ai); });
+    if (mx <= 0) { $('chart').innerHTML = '<div class="s">Belum ada pemasukan atau biaya AI yang tercatat dalam 30 hari ini.</div>'; return; }
+    var W = 600, H = 150, L = 6, B = 18, n = d.chart.length, step = (W - L) / n, bw = step * 0.38, bs = '';
+    d.chart.forEach(function (c, i) {
+      var x = L + i * step + step * 0.08;
+      var h1 = c.rev > 0 ? Math.max(2, c.rev / mx * (H - B - 6)) : 0, h2 = c.ai > 0 ? Math.max(2, c.ai / mx * (H - B - 6)) : 0;
+      bs += '<rect x="' + x + '" y="' + (H - B - h1) + '" width="' + bw + '" height="' + h1 + '" rx="1.5" fill="var(--ok)"><title>' + esc(c.d + ' pemasukan ' + rp(c.rev)) + '</title></rect>' +
+        '<rect x="' + (x + bw + 1) + '" y="' + (H - B - h2) + '" width="' + bw + '" height="' + h2 + '" rx="1.5" fill="var(--bad)"><title>' + esc(c.d + ' biaya AI ' + rp(c.ai)) + '</title></rect>';
+    });
+    var axis = '<line x1="0" y1="' + (H - B) + '" x2="' + W + '" y2="' + (H - B) + '" stroke="var(--bd)"/>' +
+      '<text x="' + L + '" y="' + (H - 4) + '" font-size="10" fill="var(--mu)">' + esc(d.chart[0].d.slice(5)) + '</text>' +
+      '<text x="' + W + '" y="' + (H - 4) + '" font-size="10" fill="var(--mu)" text-anchor="end">' + esc(d.chart[n - 1].d.slice(5)) + '</text>';
+    $('chart').innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block" role="img" aria-label="Pemasukan dan biaya AI 30 hari">' + axis + bs + '</svg>' +
+      '<div class="note">Batang tertinggi = ' + rp(mx) + '. Sentuh batang untuk angka tepat.</div>';
+  }
+
+  /* ---------- isi halaman ---------- */
+  function render(d) {
+    last = d;
+    $('upd').textContent = 'Diperbarui ' + tm(d.now) + ' WIB';
+    $('alerts').innerHTML = d.alerts.length ? d.alerts.map(function (a) { return '<div class="alert ' + a.level + '">' + esc(a.text) + '</div>'; }).join('') : '<div class="alert">Semua normal. Tidak ada peringatan.</div>';
+    $('repdot').textContent = d.reportsPending; $('repdot').classList.toggle('hide', !d.reportsPending);
+
+    $('today').innerHTML =
+      stat('Pemasukan', rp(d.money.today.rev)) +
+      stat('Biaya AI', rp(d.money.today.ai), usd(d.money.today.aiUsd)) +
+      stat('Untung', rp(d.money.today.profit), '', cls(d.money.today.profit)) +
+      stat('Pesan masuk hari ini', nf(d.users.msgsToday), nf(d.users.activeToday) + ' user aktif');
+
+    var M = d.money;
+    $('money').innerHTML = tbl(['', 'Pemasukan', 'Biaya DOKU', 'Biaya AI (Rp)', 'Biaya AI ($)', 'Untung', 'Order tes (tdk dihitung)'],
+      [['Hari ini', 'today'], ['7 hari', 'd7'], ['30 hari', 'd30'], ['Sejak dicatat', 'all']].map(function (p) {
+        var x = M[p[1]];
+        return [p[0], rp(x.rev), rp(x.fee), rp(x.ai), usd(x.aiUsd), '<span class="' + cls(x.profit) + '">' + rp(x.profit) + '</span>', rp(x.testRev)];
+      }));
+    drawChart(d);
+
+    var US = d.users;
+    $('users').innerHTML =
+      stat('Total user (Firebase)', nf(US.total)) +
+      stat('User pernah chat', nf(US.chatters), 'sejak pencatatan') +
+      stat('Daftar baru', nf(US.newToday) + ' hari ini', nf(US.new7) + ' / 7 hari · ' + nf(US.new30) + ' / 30 hari') +
+      stat('Login terakhir', nf(US.loginToday) + ' hari ini', nf(US.login7) + ' dalam 7 hari');
+
+    /* biaya & runware */
+    var rw = d.runware, u = rw.usage, h = '<div class="grid g3">';
+    h += rw.balance !== null ? stat('Saldo Runware' + (rw.fromApi ? ' (asli)' : ' (manual)'), usd(rw.balance), rw.fromApi ? 'Dibaca langsung dari Runware' : 'Runware tidak terbaca, ini isian manual dikurangi pemakaian kita') : stat('Saldo Runware', '-', 'Belum terbaca');
+    h += stat('Rata-rata pakai per hari', usd(rw.avgDaily7) + '/hari', (rw.avgDays ? 'Dari ' + nf(rw.avgDays) + ' hari tercatat' + (rw.avgPartial ? ' (hari ini saja, belum penuh)' : '') : 'Belum ada pemakaian tercatat') + (rw.daysLeft !== null ? ' · saldo cukup ± ' + nf(Math.floor(rw.daysLeft)) + ' hari' : ''));
+    if (u) {
+      h += stat('Pakai hari ini (Runware)', usd(u.today.credits), nf(u.today.requests) + ' request');
+      h += stat('Pakai 7 hari (Runware)', usd(u.d7.credits), nf(u.d7.requests) + ' request');
+      h += stat('Pakai 30 hari (Runware)', usd(u.d30.credits), nf(u.d30.requests) + ' request');
+      h += stat('Pakai total (Runware)', usd(u.total.credits), nf(u.total.requests) + ' request');
+    }
+    h += '</div>';
+    if (!rw.ok) h += '<div class="s" style="color:var(--bad)">Gagal baca Runware: ' + esc(rw.err) + '</div>';
+    $('rw').innerHTML = h;
+
+    $('recon').innerHTML = tbl(['Tanggal', 'Runware', 'Req', 'Catatan kita', 'Tes', 'Selisih'],
+      d.recon.slice().reverse().filter(function (r) { return !r.pre || (r.rw || 0) > 0; }).map(function (r) {
+        return [r.d, r.rw === null ? '-' : usd(r.rw), r.rwCount === null ? '-' : nf(r.rwCount), usd(r.ours), usd(r.test),
+          r.pre ? '<span class="mu">sebelum dicatat</span>' : diffCell(r.diff, d.tol)];
+      }));
+    $('reconnote').textContent = (d.recStart ? 'Pencatatan baru dimulai ' + d.recStart + '. Hari sebelumnya adalah pemakaian lama dan tidak dibandingkan. ' : 'Belum ada pemakaian yang tercatat. ') +
+      '"Wajar" = selisih sangat kecil karena Runware membulatkan ringkasan hariannya (angka per panggilan di log Runware tetap persis).';
+    $('reconm').innerHTML = tbl(['Model', 'Runware', 'Catatan kita', 'Selisih'],
+      d.reconModels.map(function (r) { return [esc(NAMES[r.k] || r.name), r.rw === null ? '-' : usd(r.rw), usd(r.ours), diffCell(r.diff, d.tol)]; }));
+    $('models').innerHTML = tbl(['Model', 'Biaya ($)', 'Biaya (Rp)'], d.ai.byModel.map(function (m) { return [esc(nm(m.k)), usd(m.usd), rp(m.idr)]; }));
+    $('test').innerHTML =
+      stat('Biaya uji coba total', usd(d.test.usdAll)) +
+      stat('Biaya uji coba 30 hari', usd(d.test.usd30), rp(d.test.idr30)) +
+      stat('Order tes', nf(d.subs.testOrders), 'tidak dihitung sebagai pemasukan');
+    $('fails').innerHTML = d.fails.length ? tbl(['Waktu', 'Apa', 'Error', 'Env'], d.fails.map(function (f) { return [tm(f.at), esc(f.what), esc(f.err), esc(f.env)]; })) : '<div class="s">Tidak ada kegagalan.</div>';
+    if (d.pending.n) $('fails').innerHTML += '<div class="note">Belum selesai dicatat: ' + nf(d.pending.n) + ' panggilan.</div>';
+
+    /* user */
+    var nSub = 0, nFree = 0; d.userList.forEach(function (x) { if (x.plan === 'free') nFree++; else nSub++; });
+    $('usum').innerHTML = stat('Sedang langganan', nf(d.subs.active), 'Lite ' + nf(d.subs.byPlan.lite.weekly + d.subs.byPlan.lite.monthly) + ' · Plus ' + nf(d.subs.byPlan.plus.weekly + d.subs.byPlan.plus.monthly) + ' · Pro ' + nf(d.subs.byPlan.pro.weekly + d.subs.byPlan.pro.monthly)) +
+      stat('Belum / tidak langganan', nf(Math.max(0, d.users.total - d.subs.active)), 'pakai jatah gratis harian') +
+      stat('Pernah bayar', nf(d.subs.payersEver), 'order asli, tidak termasuk tes') +
+      stat('Uang masuk total', rp(d.money.all.rev), 'setelah DOKU ' + rp(d.money.all.net));
+    $('ulist').innerHTML = tbl(['Email', 'Paket', 'Langganan sampai', 'Daftar', 'Chat terakhir', 'Pesan masuk', 'Panggilan AI', 'Token masuk', 'Token keluar', 'Biaya AI ($)', 'Biaya AI (Rp)', 'Bayar (Rp)', 'Biaya DOKU (Rp)', 'Untung (Rp)'],
+      d.userList.map(function (x) {
+        var sub = x.plan === 'free' ? '<span class="mu">tidak langganan</span>' : (x.subPeriod === 'monthly' ? 'bulanan' : 'mingguan') + ' · ' + tm(x.subExp) + (x.subTest ? ' <span class="pill">TES</span>' : '');
+        return [esc(x.email), '<span class="pill">' + (PLAN[x.plan] || x.plan) + '</span>', sub, dt(x.created), tm(x.lastChat), nf(x.msgs), nf(x.calls), nf(x.tokIn), nf(x.tokOut), usd(x.usd), rp(x.ai), rp(x.paid), rp(x.fee), '<span class="' + cls(x.profit) + '">' + rp(x.profit) + '</span>'];
+      }));
+    var F = d.free;
+    $('free').innerHTML = stat('User gratis', nf(F.users)) + stat('Total biaya gratis sejak dicatat', rp(F.allIdr), usd(F.allUsd)) + stat('Biaya per user gratis', F.perUserIdr === null ? '-' : rp(F.perUserIdr));
+
+    /* langganan */
+    var S = d.subs;
+    $('prices').innerHTML = tbl(['Paket', 'Mingguan', 'Bulanan', 'Jatah AI ($)', 'Jatah AI (Rp)'],
+      [['Gratis', 0, 0, 0.03, 1]].concat(['lite', 'plus', 'pro'].map(function (p) { var x = d.prices[p]; return [PLAN[p], x.weekly, x.monthly, x.budgetWeekly, 1]; })).map(function (r, i) {
+        return [r[0], i ? rp(r[1]) : '-', i ? rp(r[2]) : '-', usd(r[3]) + (i ? ' / minggu' : ' / hari (reset 00.00 WIB)'), rp(r[3] * d.settings.kurs) + (i ? ' / minggu' : ' / hari')];
+      }));
+    $('pricenote').textContent = 'Gratis: jatah baru tiap hari, sisa kemarin hangus, gambar 5 per hari. Langganan yang jatahnya habis otomatis kembali ke jatah gratis harian. Bulanan pertama diskon 21%. Harga tes aktif: ' + rp(d.testPrice) + ' (langganan 1 jam, tidak dihitung pemasukan). Kurs dipakai: Rp' + grp(ex(d.settings.kurs)) + '/$.';
+    $('subs').innerHTML = ['lite', 'plus', 'pro'].map(function (p) {
+      return stat(PLAN[p], nf(S.byPlan[p].weekly + S.byPlan[p].monthly), nf(S.byPlan[p].weekly) + ' mingguan · ' + nf(S.byPlan[p].monthly) + ' bulanan');
+    }).join('') + stat('Total aktif', nf(S.active), nf(S.expiringSoon) + ' habis < 3 hari · ' + nf(S.ended) + ' berakhir · ' + nf(S.payersEver) + ' pernah bayar');
+    $('sublist').innerHTML = S.list.length ? tbl(['Email', 'Paket', 'Periode', 'Mulai', 'Habis'], S.list.map(function (x) { return [esc(x.email), PLAN[x.plan] || x.plan, x.period === 'monthly' ? 'bulanan' : 'mingguan', dt(x.start), tm(x.exp) + (x.test ? ' (TES)' : '')]; })) : '<div class="s">Belum ada langganan aktif.</div>';
+    $('plans').innerHTML = tbl(['Paket', 'User', 'Pemasukan 30h', 'Biaya AI 30h (Rp)', 'Biaya AI 30h ($)', 'Biaya AI sejak dicatat (Rp)', 'Pesan 30h', 'Biaya per pesan (Rp)'],
+      d.plans.map(function (p) { return [PLAN[p.id], nf(p.users), rp(p.rev30), rp(p.ai30), usd(p.aiUsd30), rp(p.aiAll), nf(p.msgs30), p.costPerMsg === null ? '-' : rp(p.costPerMsg)]; }));
+    $('orders').innerHTML = d.orders.length ? tbl(['Waktu', 'Email', 'Paket', 'Periode', 'Jumlah', 'Biaya DOKU', 'Jenis'],
+      d.orders.map(function (o) { return [tm(o.at), esc(o.email), PLAN[o.plan] || esc(o.plan || ''), o.period === 'monthly' ? 'bulanan' : 'mingguan', rp(o.amount), rp(o.fee), o.test ? 'TES' : 'asli']; })) : '<div class="s">Belum ada order dibayar.</div>';
+
+    $('foot').textContent = 'Kurs ' + (d.settings.kursSet ? '' : '(bawaan) ') + 'Rp' + grp(ex(d.settings.kurs)) + '/$ · Biaya DOKU ' + (d.settings.feeSet ? '' : '(bawaan) ') + 'Rp' + grp(ex(d.settings.dokuFee)) + ' per transaksi (tarif resmi DOKU). Angka tidak dibulatkan.';
+    if (document.activeElement !== $('kurs') && !$('kurs').value) $('kurs').value = ex(d.settings.kurs);
+    if (document.activeElement !== $('fee') && !$('fee').value) $('fee').value = ex(d.settings.dokuFee);
+    if (tab === 'inv') buildReport(d);
+  }
+
+  /* ---------- laporan investor ---------- */
+  function buildReport(d) {
+    var M = d.money.all, S = d.subs, U = d.users, K = d.settings.kurs, now = new Date();
+    var kv = function (a, b) { return '<span>' + a + '</span><b>' + b + '</b>'; };
+    var h = '<h4>Laporan operasional Cylen AI</h4>' +
+      '<div class="small">Dibuat ' + now.toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' }) + ' WIB · Pencatatan rinci dimulai ' + esc(d.recStart || 'belum ada') + ' · Kurs Rp' + grp(ex(K)) + '/$</div>';
+    h += '<h3>Pengguna</h3><div class="kv">' +
+      kv('Total pengguna terdaftar', nf(U.total)) + kv('Pengguna yang pernah chat', nf(U.chatters)) +
+      kv('Pendaftar baru 30 hari', nf(U.new30)) + kv('Pelanggan yang pernah membayar', nf(S.payersEver)) +
+      kv('Langganan aktif sekarang', nf(S.active)) + '</div>';
+    h += '<h3>Keuangan (sejak pencatatan, order tes tidak dihitung)</h3><div class="kv">' +
+      kv('Pemasukan kotor', rp(M.rev)) + kv('Biaya pembayaran DOKU (Rp' + grp(ex(d.settings.dokuFee)) + ' per transaksi, tarif resmi)', rp(M.fee)) +
+      kv('Biaya AI', rp(M.ai) + ' (' + usd(M.aiUsd) + ')') + kv('Laba kotor operasional', rp(M.profit)) +
+      kv('Biaya AI rata-rata per pengguna yang chat', U.chatters ? rp(M.ai / U.chatters) : '-') +
+      kv('Pemasukan rata-rata per pelanggan berbayar', S.payersEver ? rp(M.rev / S.payersEver) : '-') + '</div>' +
+      '<div class="small">Belum termasuk biaya server (Firebase, Vercel), gaji, dan pajak.</div>';
+    h += '<h3>Paket dan harga</h3><table>' + tbl(['Paket', 'Mingguan', 'Bulanan', 'Jatah AI / minggu', 'Pelanggan aktif'],
+      ['lite', 'plus', 'pro'].map(function (p) { var x = d.prices[p]; return [PLAN[p], rp(x.weekly), rp(x.monthly), usd(x.budgetWeekly), nf(S.byPlan[p].weekly + S.byPlan[p].monthly)]; })) + '</table>' +
+      '<div class="small">Paket gratis: jatah AI ' + usd(0.03) + ' per hari (reset tiap 00.00 WIB), gambar 5 per hari.</div>';
+    h += '<h3>Per paket (30 hari terakhir)</h3><table>' + tbl(['Paket', 'User', 'Pemasukan', 'Biaya AI', 'Pesan', 'Biaya per pesan'],
+      d.plans.map(function (p) { return [PLAN[p.id], nf(p.users), rp(p.rev30), rp(p.ai30), nf(p.msgs30), p.costPerMsg === null ? '-' : rp(p.costPerMsg)]; })) + '</table>';
+    h += '<h3>Biaya AI per model (30 hari)</h3><table>' + tbl(['Model', 'Biaya ($)', 'Biaya (Rp)'], d.ai.byModel.map(function (m) { return [esc(nm(m.k)), usd(m.usd), rp(m.idr)]; })) + '</table>';
+    var rwSum = d.recon.reduce(function (t, r) { return t + (r.pre ? 0 : (r.rw || 0)); }, 0);
+    var ourSum = d.recon.reduce(function (t, r) { return t + (r.pre ? 0 : r.ours + r.test); }, 0);
+    var nDays = d.recon.filter(function (r) { return !r.pre; }).length;
+    var gap = rwSum - ourSum, okGap = Math.abs(gap) <= d.tol * Math.max(1, nDays);
+    h += '<h3>Kecocokan biaya AI dengan tagihan Runware</h3>' +
+      '<div class="small" style="margin-bottom:6px">Runware adalah penyedia AI yang kami bayar. Setiap panggilan AI dicatat satu per satu memakai biaya asli dari Runware. Di bawah ini jumlah catatan kami dibandingkan dengan laporan pemakaian Runware untuk periode yang sama.</div>' +
+      (d.runware.ok ? '<div class="kv">' +
+        kv('Pemakaian menurut Runware (sejak ' + esc(d.recStart || '-') + ')', usd(rwSum)) +
+        kv('Pemakaian menurut catatan kami (periode sama)', usd(ourSum)) +
+        kv('Selisih', usd(gap) + (okGap ? ' (cocok)' : ' (perlu dicek)')) +
+        kv('Sisa saldo Runware sekarang', d.runware.balance !== null ? usd(d.runware.balance) : '-') + '</div>' +
+        '<div class="small">' + (okGap ? 'Catatan kami sama dengan Runware. Selisih yang sangat kecil terjadi karena Runware membulatkan ringkasan hariannya.' : 'Ada selisih antara catatan kami dan Runware yang sedang diperiksa.') + '</div>'
+      : '<div class="small">Data dari Runware belum bisa dibaca saat laporan dibuat, jadi pencocokan belum tersedia.</div>');
+    h += '<h3>Catatan</h3><div class="small">Biaya AI adalah angka asli dari Runware per panggilan, tanpa pembulatan dan tanpa perkiraan. Biaya DOKU Rp' + grp(ex(d.settings.dokuFee)) + ' per transaksi adalah tarif resmi dan disimpan pada setiap order. Laporan ini hanya memuat data sejak ' + esc(d.recStart || 'pencatatan dimulai') + '. Pemakaian sebelum tanggal itu tidak termasuk.</div>';
+    $('rptbox').innerHTML = h;
+  }
+  $('pref').onclick = function () { if (last) buildReport(last); };
+  $('pbtn').onclick = function () { if (last) { buildReport(last); setTimeout(function () { window.print(); }, 150); } };
+
+  /* ---------- laporan masalah ---------- */
+  function loadReports() {
+    api({ action: 'reports' }).then(function (r) {
+      if (r.st !== 200) { $('replist').textContent = 'Gagal memuat laporan'; return; }
+      var rows = r.j.rows;
+      if (!rows.length) { $('replist').innerHTML = '<div class="card">Belum ada laporan.</div>'; return; }
+      $('replist').className = '';
+      $('replist').innerHTML = rows.map(function (x) {
+        return '<div class="rep" data-id="' + esc(x.id) + '"><div class="s"><span class="pill">' + (x.status === 'done' ? 'selesai' : 'baru') + '</span> ' + esc(x.email) + ' · ' + tm(x.at) + '</div>' +
+          '<p>' + esc(x.text || '(tanpa teks)') + '</p>' +
+          '<div style="display:flex;gap:8px;margin-top:8px"><button class="ghost" data-a="img">Lihat foto</button><button class="ghost" data-a="st" data-s="' + (x.status === 'done' ? 'pending' : 'done') + '">' + (x.status === 'done' ? 'Tandai belum' : 'Tandai selesai') + '</button></div><div class="imgs"></div></div>';
+      }).join('');
+      Array.prototype.forEach.call($('replist').querySelectorAll('button'), function (b) {
+        b.onclick = function () {
+          var box = b.closest('.rep'), id = box.getAttribute('data-id');
+          if (b.getAttribute('data-a') === 'img') {
+            b.disabled = true;
+            api({ action: 'reportImages', id: id }).then(function (r2) {
+              b.disabled = false;
+              var im = (r2.j.images || []);
+              box.querySelector('.imgs').innerHTML = im.length ? im.map(function (s) { return '<img src="' + s + '" alt="lampiran">'; }).join('') : '<div class="s">Tidak ada foto.</div>';
+            });
+          } else {
+            api({ action: 'reportStatus', id: id, status: b.getAttribute('data-s') }).then(function () { loadReports(); load(); });
+          }
+        };
+      });
+    });
+  }
+
+  function load() {
+    if (busy) return; busy = true;
+    api({ action: 'data' }).then(function (r) {
+      busy = false;
+      if (r.st === 401) return logout();
+      if (r.st !== 200) { $('upd').textContent = 'Gagal memuat, coba Perbarui'; return; }
+      render(r.j);
+    }).catch(function () { busy = false; $('upd').textContent = 'Koneksi bermasalah'; });
+  }
+  function start() { show(true); load(); clearInterval(timer); timer = setInterval(function () { if (!document.hidden) load(); }, 20000); }
+
+  $('lbtn').onclick = function () {
+    $('lerr').textContent = ''; $('lbtn').disabled = true;
+    api({ action: 'login', email: $('em').value, pin: $('pn').value }).then(function (r) {
+      $('lbtn').disabled = false;
+      if (r.st === 200 && r.j.token) { token = r.j.token; try { sessionStorage.setItem('cyops', token); } catch (e) {} $('pn').value = ''; start(); }
+      else $('lerr').textContent = r.j.error || 'Gagal masuk';
+    }).catch(function () { $('lbtn').disabled = false; $('lerr').textContent = 'Koneksi bermasalah'; });
+  };
+  $('pn').onkeydown = function (e) { if (e.key === 'Enter') $('lbtn').click(); };
+  $('rf').onclick = function () { load(); if (tab === 'lap') loadReports(); };
+  $('lo').onclick = logout;
+
+  function save(body, inputId) {
+    $('serr').textContent = '';
+    api(body).then(function (r) {
+      if (r.st === 200) { $(inputId).value = ''; $('serr').textContent = 'Tersimpan.'; load(); }
+      else $('serr').textContent = r.j.error || 'Gagal menyimpan';
+    });
+  }
+  $('kbtn').onclick = function () { save({ action: 'setSettings', kurs: cleanNum($('kurs').value) }, 'kurs'); };
+  $('fbtn').onclick = function () { save({ action: 'setSettings', dokuFee: cleanNum($('fee').value) }, 'fee'); };
+  $('bbtn').onclick = function () { save({ action: 'setBalance', balance: cleanNum($('bal').value) }, 'bal'); };
+
+  $('vbtn').onclick = function () {
+    $('vbtn').disabled = true; $('vres').textContent = 'Menghitung ulang dari semua catatan…';
+    api({ action: 'verify' }).then(function (r) {
+      $('vbtn').disabled = false;
+      if (r.st !== 200) { $('vres').textContent = 'Gagal memeriksa'; return; }
+      var v = r.j, g = '';
+      g += '<div class="grid g3">' +
+        stat('Jumlah kejadian tercatat', nf(v.events), v.truncated ? 'Baru sebagian dibaca (batas 25.000)' : 'Dari ' + tm(v.first) + ' sampai ' + tm(v.last)) +
+        stat('Total dari catatan rinci (produksi)', usd(v.ledger.prod), rp(v.ledger.prodIdr)) +
+        stat('Total dari ringkasan (produksi)', usd(v.counter.prod), 'Selisih ' + usd(v.diff.prod), Math.abs(v.diff.prod) > 1e-9 ? 'neg' : 'pos') +
+        stat('Tes: catatan rinci', usd(v.ledger.test)) +
+        stat('Tes: ringkasan', usd(v.counter.test), 'Selisih ' + usd(v.diff.test), Math.abs(v.diff.test) > 1e-9 ? 'neg' : 'pos') +
+        stat('Percobaan gagal/terputus', nf(v.aborts), 'mungkin tetap ditagih Runware') + '</div>';
+      g += '<div class="lbl">Status kejadian: ' + Object.keys(v.byStatus).map(function (k) { return esc(k) + ' ' + nf(v.byStatus[k]); }).join(' · ') + '</div>';
+      g += '<div class="lbl">Sumber biaya: ' + Object.keys(v.bySource).map(function (k) { return esc(k) + ' ' + nf(v.bySource[k]); }).join(' · ') + ' (runware = angka asli dari Runware; table = pakai tabel harga karena Runware tidak mengirim)</div>';
+      if (Object.keys(v.flags).length) g += '<div class="lbl">Tanda: ' + Object.keys(v.flags).map(function (k) { return esc(k) + ' ' + nf(v.flags[k]); }).join(' · ') + '</div>';
+      g += '<div class="lbl">User yang total ringkasannya beda dari catatan rinci: ' + nf(v.userMismatch.n) + '</div>';
+      if (v.userMismatch.rows.length) g += '<div class="scroll"><table>' + tbl(['Email', 'Jenis', 'Catatan rinci', 'Ringkasan'], v.userMismatch.rows.map(function (m) { return [esc(m.email), m.kind, usd(m.ledger), usd(m.counter)]; })) + '</table></div>';
+      g += '<div class="scroll" style="margin-top:10px"><table>' + tbl(['Model', 'Panggilan', 'Biaya asli ($)', 'Biaya tabel ($)', 'Dg biaya asli'], v.byModel.map(function (m) { return [esc(nm(m.k)), nf(m.n), usd(m.real), usd(m.table), nf(m.nReal)]; })) + '</table></div>';
+      $('vres').innerHTML = g;
+    }).catch(function () { $('vbtn').disabled = false; $('vres').textContent = 'Koneksi bermasalah'; });
+  };
+
+  if (token) start(); else show(false);
+})();
+</script>
+</body>
+</html>
