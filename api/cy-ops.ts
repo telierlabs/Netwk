@@ -367,3 +367,139 @@ async function buildData() {
   dataCache = { at: Date.now(), v };
   return v;
 }
+// ── Verifikasi: hitung ulang SEMUANYA dari ledger (satu baris per kejadian) lalu bandingkan dengan ringkasan ──
+async function verify() {
+  const MAX_PAGES = 25; // 25.000 kejadian per pemeriksaan
+  const sums = { prod: 0, test: 0 };
+  const idrProd = { v: 0 };
+  const byUser: Record<string, { prod: number; test: number }> = {};
+  const byModel: Record<string, { n: number; real: number; table: number; nReal: number }> = {};
+  const byStatus: Record<string, number> = {};
+  const byEnv: Record<string, number> = {};
+  const bySource: Record<string, number> = {};
+  const flags: Record<string, number> = {};
+  let events = 0, aborts = 0, truncated = false, first = 0, last = 0;
+  let cursor: any = null;
+  for (let i = 0; i < MAX_PAGES; i++) {
+    let q: any = db.collection('ledger').orderBy('ts').limit(1000);
+    if (cursor) q = q.startAfter(cursor);
+    const snap = await q.get();
+    if (snap.empty) break;
+    for (const d of snap.docs) {
+      const x: any = d.data();
+      events++;
+      if (!first) first = num(x.ts);
+      last = num(x.ts);
+      byStatus[x.status] = (byStatus[x.status] || 0) + 1;
+      byEnv[x.env] = (byEnv[x.env] || 0) + 1;
+      bySource[x.costSource] = (bySource[x.costSource] || 0) + 1;
+      aborts += num(x.aborts);
+      for (const f of String(x.flag || '').split(',').filter(Boolean)) flags[f] = (flags[f] || 0) + 1;
+      if (x.status !== 'final') continue;
+      const c = num(x.costReal);
+      const isProd = x.env === 'production';
+      (isProd ? sums : sums).prod += isProd ? c : 0;
+      sums.test += isProd ? 0 : c;
+      if (isProd) idrProd.v += c * (num(x.kurs) || DEFAULT_KURS);
+      const u = (byUser[x.uid] ||= { prod: 0, test: 0 });
+      if (isProd) u.prod += c; else u.test += c;
+      const m = (byModel[x.model] ||= { n: 0, real: 0, table: 0, nReal: 0 });
+      m.n++; m.real += c; if (x.costTable !== undefined) m.table += num(x.costTable); if (x.costSource === 'runware') m.nReal++;
+    }
+    cursor = snap.docs[snap.docs.length - 1];
+    if (snap.size < 1000) break;
+    if (i === MAX_PAGES - 1) truncated = true;
+  }
+
+  const [allDoc, allT, us] = await Promise.all([db.doc('stats/_all').get(), db.doc('statsTest/_all').get(), db.collection('userStats').limit(2000).get()]);
+  const cntProd = num((allDoc.data() as any)?.cost);
+  const cntTest = num((allT.data() as any)?.cost);
+  const mism: { uid: string; ledger: number; counter: number; kind: string }[] = [];
+  const usMap: Record<string, any> = {};
+  us.docs.forEach((d) => { usMap[d.id] = d.data(); });
+  const uids = new Set<string>([...Object.keys(byUser), ...Object.keys(usMap)]);
+  for (const uid of uids) {
+    const l = byUser[uid] || { prod: 0, test: 0 };
+    const c = usMap[uid] || {};
+    if (Math.abs(l.prod - num(c.cost)) > 1e-9) mism.push({ uid, ledger: l.prod, counter: num(c.cost), kind: 'produksi' });
+    if (Math.abs(l.test - num(c.costTest)) > 1e-9) mism.push({ uid, ledger: l.test, counter: num(c.costTest), kind: 'tes' });
+  }
+  const users = await loadUsers();
+  return {
+    at: Date.now(), events, truncated, first, last, byStatus, byEnv, bySource, flags, aborts,
+    ledger: { prod: sums.prod, test: sums.test, prodIdr: idrProd.v },
+    counter: { prod: cntProd, test: cntTest },
+    diff: { prod: sums.prod - cntProd, test: sums.test - cntTest },
+    userMismatch: { n: mism.length, rows: mism.slice(0, 10).map((m) => ({ ...m, email: users.emails[m.uid] || m.uid.slice(0, 8) })) },
+    byModel: Object.entries(byModel).map(([k, v]) => ({ k, ...v })).sort((a, b) => b.real - a.real),
+  };
+}
+
+export default async function handler(req: VercelRequest, res: VercelResponse) {
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('X-Robots-Tag', 'noindex');
+  if (req.method !== 'POST') return res.status(405).json({ error: 'method' });
+
+  let body: any = req.body;
+  if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = {}; } }
+  const action = body?.action;
+
+  const adminEmail = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
+  const adminPin = (process.env.ADMIN_PIN || '').trim();
+  if (!adminEmail || !adminPin) return res.status(500).json({ error: 'ADMIN_EMAIL / ADMIN_PIN belum diisi di Vercel' });
+
+  // ── LOGIN ──
+  if (action === 'login') {
+    try {
+      const lref = lockRef(req);
+      const ls: any = (await lref.get()).data() || {};
+      if (num(ls.until) > Date.now()) return res.status(429).json({ error: 'Terlalu banyak percobaan. Coba lagi nanti.' });
+      const ok = same(String(body?.email || '').trim().toLowerCase(), adminEmail) && same(String(body?.pin || '').trim(), adminPin);
+      if (!ok) {
+        const fails = num(ls.fails) + 1;
+        await lref.set({ fails: fails >= MAX_FAILS ? 0 : fails, until: fails >= MAX_FAILS ? Date.now() + LOCK_MS : 0 });
+        await wait(900);
+        return res.status(401).json({ error: 'Email atau PIN salah' });
+      }
+      await lref.set({ fails: 0, until: 0 });
+      return res.status(200).json({ token: makeToken(), exp: Date.now() + SESSION_MS });
+    } catch (e) {
+      console.error('cy-ops login gagal', e);
+      return res.status(500).json({ error: 'Server error' });
+    }
+  }
+
+  // ── semua yang lain wajib token ──
+  if (!tokenOk(String(req.headers['x-ops-token'] || ''))) return res.status(401).json({ error: 'auth' });
+
+  try {
+    if (action === 'data') return res.status(200).json(await buildData());
+    if (action === 'verify') return res.status(200).json(await verify());
+
+    // Pengaturan: kurs (rupiah per dolar) dan biaya DOKU per transaksi. Berlaku untuk catatan BARU; catatan lama tetap pakai angkanya sendiri.
+    if (action === 'setSettings') {
+      const patch: Record<string, number> = {};
+      if (body?.kurs !== undefined) { const k = Number(body.kurs); if (!(k > 0) || k > 1e6) return res.status(400).json({ error: 'Kurs tidak valid' }); patch.kurs = k; }
+      if (body?.dokuFee !== undefined) { const f = Number(body.dokuFee); if (!(f >= 0) || f > 1e6) return res.status(400).json({ error: 'Biaya DOKU tidak valid' }); patch.dokuFee = f; }
+      if (!Object.keys(patch).length) return res.status(400).json({ error: 'Tidak ada yang diubah' });
+      await db.doc('adminCfg/settings').set(patch, { merge: true });
+      dataCache = null;
+      return res.status(200).json({ ok: true });
+    }
+
+    // Cadangan: isi saldo Runware manual (dipakai hanya kalau API Runware tidak bisa dibaca)
+    if (action === 'setBalance') {
+      const balance = Number(String(body?.balance ?? '').replace(/[$\s]/g, '').replace(',', '.'));
+      if (!Number.isFinite(balance) || balance < 0 || balance > 1e7) return res.status(400).json({ error: 'Angka tidak valid' });
+      const all: any = (await db.doc('stats/_all').get()).data() || {};
+      const allT: any = (await db.doc('statsTest/_all').get()).data() || {};
+      await db.doc('adminCfg/runware').set({ balance, at: Date.now(), totalAtSet: num(all.cost) + num(allT.cost) });
+      dataCache = null;
+      return res.status(200).json({ ok: true });
+    }
+    return res.status(400).json({ error: 'action' });
+  } catch (e) {
+    console.error('cy-ops gagal', e);
+    return res.status(500).json({ error: 'Server error' });
+  }
+}
