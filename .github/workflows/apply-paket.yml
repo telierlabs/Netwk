@@ -1,0 +1,22 @@
+name: Terapkan paket kode
+on:
+  push:
+    paths:
+      - 'paket.zip'
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ekstrak paket.zip ke repo
+        run: |
+          if [ ! -f paket.zip ]; then echo "tidak ada paket.zip"; exit 0; fi
+          unzip -o paket.zip -d .
+          rm paket.zip
+          git config user.name "${{ github.actor }}"
+          git config user.email "${{ github.actor_id }}+${{ github.actor }}@users.noreply.github.com"
+          git add -A
+          git commit -m "Terapkan paket kode (dokumen desain bebas)" || echo "tidak ada perubahan"
+          git push
