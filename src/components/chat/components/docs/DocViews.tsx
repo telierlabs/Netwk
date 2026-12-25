@@ -22,6 +22,8 @@ import {
 import type { Block, DocKind, ParsedDoc, Slide, Theme } from '../../../../lib/docModel';
 import { buildDocBlob, buildSharePdf, docFileName, downloadBlob, shareBlob } from '../../../../lib/docBuilders';
 import { useDocPhoto } from '../../../../lib/docImages';
+import { renderDesignPage } from '../../../../lib/docDesign';
+import type { Design } from '../../../../lib/docCanvas';
 
 const ThemeCtx = createContext<Theme>(DEFAULT_THEME);
 const useTheme = () => useContext(ThemeCtx);
@@ -89,6 +91,43 @@ const PanelImg: React.FC<{ src: string; widthPct: number; bg: string }> = ({ src
 };
 
 
+
+// ── Halaman desain bebas (PPT / PDF): digambar oleh mesin canvas yang SAMA dengan yang dipakai PDF & PPT ──
+// Hanya digambar saat terlihat (hemat memori HP); keluar layar jauh → dilepas.
+type DesignPageProps = { design: Design; i: number; scale: number; radius?: number; shadow?: boolean };
+const DesignPage = memo(({ design, i, scale, radius = 10, shadow = true }: DesignPageProps) => {
+  const wrap = useRef<HTMLDivElement>(null);
+  const cvRef = useRef<HTMLCanvasElement>(null);
+  const [vis, setVis] = useState(false);
+  const tok = useRef(0);
+  useEffect(() => {
+    const el = wrap.current;
+    if (!el || typeof IntersectionObserver === 'undefined') { setVis(true); return; }
+    const io = new IntersectionObserver(es => es.forEach(e => setVis(e.isIntersecting)), { rootMargin: '1400px 0px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+  useEffect(() => {
+    const cv = cvRef.current;
+    if (!cv) return;
+    const my = ++tok.current;
+    if (!vis) { cv.width = 1; cv.height = 1; return; }
+    const tmp = document.createElement('canvas');
+    renderDesignPage(design, i, tmp, scale, true).then(() => {
+      if (tok.current !== my || !cvRef.current) return;
+      cv.width = tmp.width; cv.height = tmp.height;
+      cv.getContext('2d')?.drawImage(tmp, 0, 0);
+      tmp.width = 1; tmp.height = 1;
+    }).catch(() => { /* halaman gagal digambar: biarkan kosong */ });
+    return () => { tok.current++; };
+  }, [vis, design, i, scale]);
+  return (
+    <div ref={wrap} style={{ width: '100%', aspectRatio: `${design.w} / ${design.h}`, borderRadius: radius, overflow: 'hidden', background: '#eceef2', boxShadow: shadow ? '0 2px 14px rgba(0,0,0,.16)' : undefined, position: 'relative' }}>
+      <canvas ref={cvRef} style={{ display: 'block', width: '100%', height: '100%' }} />
+    </div>
+  );
+});
+
 // ── 2. Kartu: bentuk mengikuti jenis dokumen ──
 const cardBox = (kind: DocKind, fill = false): React.CSSProperties => ({
   width: fill ? '100%' : CARD_SHAPE[kind].width, borderRadius: 18, overflow: 'hidden', position: 'relative',
@@ -150,6 +189,7 @@ const CoverThumb: React.FC<{ s: Slide; theme: Theme }> = ({ s, theme }) => {
 
 const Thumb: React.FC<{ doc: ParsedDoc }> = ({ doc }) => {
   const t = doc.theme;
+  if (doc.design) return <div style={{ position: 'absolute', top: 0, left: 0, width: '100%' }}><DesignPage design={doc.design} i={0} scale={doc.design.kind === 'slide' ? 3 : 4} radius={0} shadow={false} /></div>;
   if (doc.kind === 'PPT') {
     const first = doc.slides?.[0];
     if (first && first.cover) return <CoverThumb s={first} theme={t} />;
@@ -449,11 +489,18 @@ export const DocPreviewSheet: React.FC<{ kind: DocKind; name: string; source: st
   const altP = useRef<Promise<{ blob: Blob; filename: string } | null>>(Promise.resolve(null));
   useEffect(() => {
     blobReady.current = false;
-    const p = buildDocBlob(kind, name, source).then(b => { blobReady.current = true; return b; }, (e) => { console.error('[Cylen] gagal membuat file dokumen', e); blobReady.current = true; return null; });
-    blobP.current = p;
-    // PDF pendamping untuk Word / PPT → dipakai saat Bagikan (Chrome HP hanya mau membagikan PDF)
+    blobP.current = null;
     altReady.current = false;
-    altP.current = buildSharePdf(kind, name, source).catch(() => null).then(r => { altReady.current = true; return r; });
+    altP.current = Promise.resolve(null);
+    // dokumen desain: tunggu halaman tampil dulu baru file dibuat (supaya layar tidak berat)
+    const timer = window.setTimeout(() => {
+      const p = buildDocBlob(kind, name, source).then(b => { blobReady.current = true; return b; }, (e) => { console.error('[Cylen] gagal membuat file dokumen', e); blobReady.current = true; return null; });
+      blobP.current = p;
+      // PDF pendamping untuk Word / PPT → dipakai saat Bagikan (Chrome HP hanya mau membagikan PDF)
+      altP.current = buildSharePdf(kind, name, source).catch(() => null).then(r => { altReady.current = true; return r; });
+    }, doc.design ? 1500 : 0);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kind, name, source]);
 
   // tutup dengan animasi singkat & halus (ikut posisi sheet saat ini)
@@ -544,7 +591,7 @@ export const DocPreviewSheet: React.FC<{ kind: DocKind; name: string; source: st
       } else {
         const alt = await altP.current;
         const r = await shareBlob(blob, fn, kind, docTextOutline(doc), alt);
-        setToast(r === 'shared' ? 'Dibagikan' : r === 'pdf' ? 'Dibagikan sebagai PDF' : r === 'text' ? 'HP belum bisa kirim file ini, ringkasan teks dibagikan' : 'File diunduh, silakan kirim dari folder unduhan');
+        setToast(r === 'shared' ? 'Dibagikan' : r === 'pdf' ? 'Dibagikan sebagai PDF' : r === 'text' ? 'HP belum bisa kirim file ini, ringkasan teks dibagikan' : 'Perangkat ini belum mendukung bagikan. Pakai tombol unduh');
       }
     } catch (e) {
       console.error('[Cylen] gagal membuat file dokumen', e);
@@ -572,7 +619,9 @@ export const DocPreviewSheet: React.FC<{ kind: DocKind; name: string; source: st
         <div ref={bodyRef} style={{ flex: 1, overflowY: 'auto', overscrollBehavior: 'contain', padding: '16px 14px 40px', background: 'var(--sf)' }}>
           <ThemeCtx.Provider value={doc.theme}>
             <div style={{ maxWidth: 720, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
-              {doc.slides ? doc.slides.map((s, i) => <SlideView key={i} s={s} n={i + 1} />) : doc.sheets ? <SheetView doc={doc} /> : <PaperView doc={doc} />}
+              {doc.design
+                ? doc.design.pages.map((_, i) => <DesignPage key={i} design={doc.design!} i={i} scale={doc.design!.kind === 'slide' ? 7 : 9} />)
+                : doc.slides ? doc.slides.map((s, i) => <SlideView key={i} s={s} n={i + 1} />) : doc.sheets ? <SheetView doc={doc} /> : <PaperView doc={doc} />}
             </div>
           </ThemeCtx.Provider>
         </div>

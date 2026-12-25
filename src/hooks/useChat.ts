@@ -20,6 +20,7 @@ import { classifyCode, ASK_FIRST_RULE } from '../lib/codeRequest';
 import { useProfile } from './useProfile';
 import { normalizeLang } from '../lib/i18n';
 import { extractDocsFromText, detectDocRequest, parseDoc, DOC_FORMAT_PROMPT, docRequestHint } from '../lib/docModel';
+import { setUserImages } from '../lib/docUserImages';
 import { docNote } from '../lib/docNoteStore';
 import { normalizeImageFence } from '../lib/searchShared';
 import type { LoadingVariant } from '../services/narratorService';
@@ -924,7 +925,7 @@ export function useChat(projects: Project[] = []) {
     const followUpDoc = !!prevDoc && prevDoc === lastAssistant && /\b(desain|design|versi|tema|warna|gaya|template|layout|tampilan|revisi|ubah|ganti|perbaiki|lagi|ulang|berbeda|beda|lain|variasi|foto|gambar|ilustrasi|rapi|rapih)\b/i.test(finalText) && finalText.length < 160
       ? (kindOfPrev === 'PPT' ? 'presentasi' : kindOfPrev === 'PDF' ? 'dokumen PDF' : kindOfPrev === 'EXCEL' ? 'spreadsheet' : 'dokumen Word')
       : null;
-    const docKindLabel = images.length === 0 ? (detectDocRequest(finalText) || followUpDoc) : null;
+    const docKindLabel = detectDocRequest(finalText) || (images.length === 0 ? followUpDoc : null);
     if (docKindLabel) {
       docNote.start(chatId);
       docNote.set(chatId, loadingText(lang, 'doc'));
@@ -1156,8 +1157,13 @@ Tulis penjelasan singkat SETELAH tag penutup.`);
       while (recent.length > 1 && recent[0].role !== 'user') recent.shift();
       // foto / dokumen dari chat sebelumnya ikut dikirim lagi supaya AI tetap ingat
       const files = withPastAttachments(await loadPastFiles(currentMessages.slice(-MAX_HISTORY, -1)), images, attachedPdfs);
+      // foto kiriman user bisa dipakai di dokumen (src=user:N)
+      const docPics = setUserImages(files.images);
+      const docPicNote = docKindLabel && docPics > 0
+        ? `\n\n[FOTO USER: ${docPics} foto tersedia, bernomor sesuai urutan yang kamu lihat. Kalau user minta fotonya dipakai di dokumen, tulis @img ... src=user:1 sampai src=user:${docPics}. Kalau foto itu hanya CONTOH desain, tiru gayanya saja, jangan dipasang.]`
+        : '';
       const chatMessages = recent.map((m, idx, arr) => {
-        if (idx === arr.length - 1) return { role: m.role as 'user'|'assistant', content: m.content + (injectedContext || '') + files.note };
+        if (idx === arr.length - 1) return { role: m.role as 'user'|'assistant', content: m.content + (injectedContext || '') + files.note + docPicNote };
         return { role: m.role as 'user'|'assistant', content: m.content.length > 900 ? m.content.slice(0, 900) + ' …(dipotong)' : m.content };
       });
 

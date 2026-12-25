@@ -13,6 +13,9 @@
 // ─────────────────────────────────────────────
 import { parseChartBlocks } from './chartBlocks';
 import type { ChartSpec } from './chartBlocks';
+import { parseDesign, designText } from './docCanvas';
+import type { Design } from './docCanvas';
+import { bindUserImages } from './docUserImages';
 
 export type DocKind = 'PDF' | 'DOCS' | 'EXCEL' | 'PPT';
 
@@ -34,6 +37,7 @@ export interface ParsedDoc {
   slides?: Slide[];
   blocks?: Block[];
   sheets?: Sheet[];
+  design?: Design;   // PPT / PDF desain bebas (format @page …), digambar oleh docCanvas.ts
 }
 
 export const DOC_EXT: Record<DocKind, string> = { PDF: 'pdf', DOCS: 'docx', EXCEL: 'xlsx', PPT: 'pptx' };
@@ -89,12 +93,22 @@ export function extractDocFromText(text: string): ExtractedDoc | null {
 
 type DocItem = { kind: DocKind; name: string; source: string; complete: boolean };
 
+/** Sumber desain bebas (format @page …) — dipakai PPT dan PDF. */
+export const isDesignSrc = (src: string) => /^[ \t]*@page\b/im.test(src || '');
+
+function designFrom(kind: DocKind, src: string): Design | null {
+  const m = /^[ \t]*@doc\b[^\n]*$/im.exec(src);
+  const head = kind === 'PPT' ? '@doc slide' : (m ? m[0].trim() : '@doc a4');
+  const body = src.replace(/^[ \t]*@doc\b[^\n]*\n?/gim, '');
+  return parseDesign(head + '\n' + body);
+}
+
 /** Satu tag berisi dua dokumen sekaligus (tiap dokumen punya baris @theme sendiri) → pecah jadi dokumen terpisah. */
 function splitMulti(d: DocItem): DocItem[] {
   if (d.kind === 'EXCEL') return [d];
   const lines = d.source.split('\n');
   const at: number[] = [];
-  lines.forEach((l, i) => { if (/^\s*@theme\s/i.test(l)) at.push(i); });
+  lines.forEach((l, i) => { if (/^\s*@(theme|doc)\s/i.test(l)) at.push(i); });
   if (at.length < 2) return [d];
   const out: DocItem[] = [];
   at.forEach((start, k) => {
@@ -120,7 +134,7 @@ export function extractDocsFromText(text: string): { before: string; docs: DocIt
     const rest = t.slice(pos);
     const ex = extractDocFromText(rest);
     if (!ex) break;
-    splitMulti({ kind: ex.kind, name: ex.name, source: ex.source, complete: ex.complete }).forEach(x => { if (docs.length < 3) docs.push(x); });
+    splitMulti({ kind: ex.kind, name: ex.name, source: bindUserImages(ex.source), complete: ex.complete }).forEach(x => { if (docs.length < 3) docs.push(x); });
     if (!ex.complete) { after = ''; break; }
     pos += ex.endPos ?? rest.length;
     after = t.slice(pos).replace(/^\s*\[\/GENERATE_[A-Z]+\]/, '').trim();
@@ -134,6 +148,7 @@ export function extractDocsFromText(text: string): { before: string; docs: DocIt
     if (!d.complete) return false;
     const body = norm(d.source);
     if (body.length < 60) return true;
+    if (isDesignSrc(d.source)) return d.kind === 'PPT' && (d.source.match(/^[ \t]*@page\b/gim) || []).length < 2;
     if (d.kind === 'PPT') return splitSlides(d.source.replace(/^[ \t]*@theme[^\n]*\n?/gim, '')).length < 2;
     return false;
   };
@@ -161,7 +176,7 @@ export function detectDocCount(text: string): number {
 export function docRequestHint(text: string): string {
   const n = detectDocCount(text);
   if (n < 2 || !detectDocRequest(text)) return '';
-  return `\n\n[PENTING: user meminta ${n} dokumen. Tulis ${n} blok tag TERPISAH berurutan, masing-masing diawali [GENERATE_XXX: Judul] dan DITUTUP [/GENERATE_XXX] sebelum blok berikutnya dimulai. Tiap dokumen punya judul, isi, dan baris @theme yang BERBEDA (warna / font / gaya sampul). Jangan menggabungkan dua dokumen dalam satu tag.]`;
+  return `\n\n[PENTING: user meminta ${n} dokumen. Tulis ${n} blok tag TERPISAH berurutan, masing-masing diawali [GENERATE_XXX: Judul] dan DITUTUP [/GENERATE_XXX] sebelum blok berikutnya dimulai. Tiap dokumen punya judul, isi, dan desain yang BERBEDA (palet warna, font, tata letak, gaya). Jangan menggabungkan dua dokumen dalam satu tag.]`;
 };
 
 // ── Tema desain (warna / font / gaya sampul) yang bebas diatur AI lewat baris "@theme ..." ──
@@ -387,6 +402,10 @@ function parseSheets(src: string): Sheet[] {
 }
 
 export function parseDoc(kind: DocKind, title: string, rawSource: string): ParsedDoc {
+  if ((kind === 'PPT' || kind === 'PDF') && isDesignSrc(rawSource)) {
+    const design = designFrom(kind, rawSource);
+    if (design) return { kind, title, theme: DEFAULT_THEME, design };
+  }
   const { theme, rest: source } = parseTheme(rawSource);
   if (kind === 'PPT') {
     const chunks = splitSlides(source);
@@ -417,6 +436,22 @@ export const plain = (text: string) => inlineRuns(text).map(r => r.text).join(''
 
 // ── Langkah loading ASLI dari isi dokumen yang sedang ditulis ──
 export function liveSteps(kind: DocKind, source: string): string[] {
+  if (isDesignSrc(source)) {
+    const out: string[] = [];
+    const chunks = source.split(/^[ \t]*@page\b/im).slice(1);
+    chunks.forEach((c, i) => {
+      let best = '', bs = -1;
+      for (const line of c.split('\n')) {
+        const m = /^\s*@text\b([^|]*)\|\s*(.+)$/i.exec(line);
+        if (!m) continue;
+        const sz = parseFloat((/\bsize=([\d.]+)/.exec(m[1]) || [])[1] || '4');
+        if (sz > bs) { bs = sz; best = m[2]; }
+      }
+      const t = plain(best.replace(/\\n/g, ' ').replace(/\{#[0-9a-fA-F]{3,8}(?:~\d+)?\|([^}]*)\}/g, '$1')).slice(0, 46);
+      out.push(`${kind === 'PPT' ? 'Slide' : 'Halaman'} ${i + 1}${t ? ' · ' + t : ''}`);
+    });
+    return out;
+  }
   // buang blok chart yang belum tertutup
   let src = (source || '').replace(/^[ \t]*@theme[^\n]*\n?/gim, '');
   const open = src.lastIndexOf('```chart');
@@ -461,12 +496,13 @@ export function liveSteps(kind: DocKind, source: string): string[] {
 
 /** Perkiraan progres 0–0.95 dari panjang teks yang sudah ditulis. */
 export function liveProgress(kind: DocKind, source: string): number {
-  const expect = kind === 'PPT' ? 3200 : kind === 'EXCEL' ? 1500 : 4200;
+  const expect = isDesignSrc(source) ? (kind === 'PPT' ? 9000 : 7000) : kind === 'PPT' ? 3200 : kind === 'EXCEL' ? 1500 : 4200;
   return Math.min(0.95, 1 - Math.exp(-(source || '').length / expect));
 }
 
 /** Teks cadangan untuk dokumen lama (format tag lama / user tanpa struktur): tetap jadi blok rapi. */
 export function sourceStats(d: ParsedDoc): string {
+  if (d.design) return `${d.design.pages.length} ${d.design.kind === 'slide' ? 'slide' : 'halaman'}`;
   if (d.slides) return `${d.slides.length} slide`;
   if (d.sheets) return `${d.sheets.length} sheet · ${d.sheets.reduce((a, s) => a + s.rows.length, 0)} baris`;
   const pages = Math.max(1, Math.round((d.blocks || []).reduce((a, b) => a + (b.t === 'p' ? 1.2 : b.t === 'table' || b.t === 'chart' ? 5 : b.t === 'ul' || b.t === 'ol' ? 3 : 1), 0) / 14) || 1);
@@ -503,6 +539,7 @@ export const CARD_SHAPE: Record<DocKind, { width: string; ratio: string }> = {
 
 /** Ringkasan teks dokumen — dipakai tombol Bagikan kalau HP tidak bisa membagikan file jenis ini. */
 export function docTextOutline(d: ParsedDoc): string {
+  if (d.design) return `${d.title}\n\n${designText(d.design)}`.trim();
   const out: string[] = [d.title, ''];
   const blk = (b: Block) => {
     if (b.t === 'h1' || b.t === 'h2' || b.t === 'h3') out.push('', plain(b.text).toUpperCase());
@@ -518,15 +555,52 @@ export function docTextOutline(d: ParsedDoc): string {
   return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
-const DESIGN_RULES = `Desain dokumen BEBAS diatur AI (sesuaikan dengan permintaan / topik / suasana yang diminta user):
-@theme accent=#E11D48 font=serif cover=dark dark=#0B1020 bg=#FFFFFF ink=#111827 colors=#E11D48,#F59E0B,#0EA5A4
-   (baris pertama isi dokumen; semua opsional. accent = warna utama, font = sans | serif | mono, cover = dark | light | accent (gaya sampul PPT), dark = warna latar sampul gelap, bg = warna latar slide, colors = 1-4 warna grafik.)
-   Pilih palet yang cocok dengan topik: energi hijau → hijau/teal, keuangan → biru tua/emas, anak → warna cerah, formal → serif & netral, dsb.
-@img kata kunci foto atau URL | keterangan singkat
-   (foto sungguhan dari Wikipedia / Wikimedia. HANYA untuk hal nyata yang punya foto: tempat, alam, benda, teknologi fisik, tokoh publik. Kata kunci bahasa Inggris, spesifik, 2-4 kata, mis. "solar panels field", "offshore wind turbines", "Borobudur temple". JANGAN pakai @img untuk perusahaan / startup / produk buatan user, konsep abstrak (strategi, AI, investasi), grafik, atau logo; kalau ragu, TIDAK usah pakai foto. Maksimal 1 foto per slide / per bagian, dan keterangannya harus cocok dengan teks di dekatnya.)
-PENTING: pakai @theme sesuai topik (jangan dibiarkan default). Jangan menulis placeholder seperti "[Silakan masukkan ...]"; kalau data tidak diberikan user, tulis isi yang masuk akal atau lewati bagian itu. Tiap baris kontak / alamat ditulis di baris sendiri.`;
+const CDM_RULES = `Khusus Word (DOCS) dan Excel — format teks:
+@theme accent=#E11D48 font=serif   (baris pertama; opsional; font = sans | serif | mono)
+@img kata kunci foto atau URL | keterangan singkat   (foto sungguhan dari Wikipedia / Wikimedia, kata kunci bahasa Inggris, hanya untuk hal nyata; maksimal 1 per bagian)
+Jangan menulis placeholder seperti "[Silakan masukkan ...]"; kalau data tidak diberikan user, tulis isi yang masuk akal atau lewati bagian itu.`;
 
-const DOC_COUNT_RULE = `Jumlah dokumen: minimal 1. Kalau user minta lebih dari satu, atau minta beberapa pilihan / versi / desain, buat 2-3 dokumen (maksimal 3), masing-masing dengan tag sendiri berurutan, judul berbeda, dan @theme berbeda (warna, font, gaya sampul) supaya desainnya benar-benar beda. Jangan tulis teks apa pun di antara tag dokumen. SETIAP dokumen WAJIB ditutup tag penutupnya sendiri sebelum dokumen berikutnya dimulai.`;
+const DOC_COUNT_RULE = `Jumlah dokumen: minimal 1. Kalau user minta lebih dari satu, atau minta beberapa pilihan / versi / desain, buat 2-3 dokumen (maksimal 3), masing-masing dengan tag sendiri berurutan, judul berbeda, dan desain berbeda (palet warna, font, tata letak, gaya) supaya benar-benar beda. Jangan tulis teks apa pun di antara tag dokumen. SETIAP dokumen WAJIB ditutup tag penutupnya sendiri sebelum dokumen berikutnya dimulai.`;
+
+const DESIGN_PROMPT = `## PPT dan PDF = DESAIN BEBAS. Kamu desainer kelas atas, bukan pengisi template.
+Tiap halaman kamu rancang dari nol sesuai topik, lalu tulis sebagai elemen dengan posisi bebas. Satu elemen = satu baris:
+@jenis kunci=nilai kunci=nilai | isi      (nilai tanpa spasi; isi teks ditulis setelah tanda |)
+Kanvas: PPT = 16:9 berukuran 160 x 90 satuan. PDF = kertas tegak 120 x 170 satuan. x ke kanan, y ke bawah, titik 0,0 di kiri atas.
+Baris pertama: "@doc slide" (PPT) atau "@doc a4" (PDF). Tiap halaman diawali "@page bg=WARNA". Opsional sebelum halaman pertama: "@master" lalu elemen yang diulang di setiap halaman (header, footer, nomor halaman {n} dari {N}); tambah top=1 pada elemen master yang harus di atas foto.
+Elemen:
+@rect x y w h r=3 fill stroke sw op rot shadow=blur,dy,#warna~30   (r = sudut, boleh "3,3,0,0"; r=99 = pil)
+@ellipse x y w h fill stroke sw op     @poly pts=x,y;x,y;x,y fill stroke     @line x y x2 y2 stroke sw dash=2,1
+@text x y w h size weight color align=left|center|right valign=top|middle|bottom font lh ls caps=1 italic=1 op list=dot|num | isi
+   (\\n = baris baru, **tebal**, {#E11D48|kata berwarna}. Beri h supaya teks otomatis mengecil kalau tidak muat. size dalam satuan kanvas.)
+@img x y w h src fit=cover|contain r mask=circle gray=1 tint=#warna~40 blend=multiply overlay=GRADIEN fallback=WARNA pos=50,50 shadow
+   (src: ai:deskripsi bahasa Inggris yang visual dan spesifik, tanpa teks di dalam gambar = gambar buatan AI | wiki:kata kunci Inggris = foto asli tempat / benda / tokoh | URL. Spasi di src ditulis _ , contoh src=ai:aerial_view_of_solar_farm)
+@icon x y size name color bg=WARNA pad sw   (name: check plus x arrow-right arrow-up arrow-up-right star heart user users mail phone globe pin clock calendar chart trend bulb rocket shield lock gear cart dollar bolt play target camera code leaf fire flag link building doc search home cap pie)
+@chart type=bar|hbar|line|donut|ring x y w h colors=#a,#b ink=#warna vals=0|1 unit=% grid=1 area=1 legend=1 center=72% sub=teks | Seri=Label:nilai,Label:nilai ;; Seri2=...   (satu seri boleh tanpa nama; ring = satu nilai 0-100; spasi di center/sub ditulis _)
+@table x y w h cols=2,1,1 head=#warna headink=#warna zebra=#warna line=#warna ink fs numeric=1 | Kolom // Kolom ;; isi // isi
+Warna: #rrggbb, transparan #rrggbb~40, gradien #a>#b/135 (derajat, 180 = atas ke bawah) atau #a>#b>#c/90, radial r:#a~50>#a~0@80,20, none.
+Font: display (judul kondensed raksasa) | sans | grotesk | serif | mono | round.
+Ukuran teks PPT: judul raksasa 12-20, judul halaman 6-9, isi 2.8-3.6 (jangan di bawah 2.4), label kecil 1.8-2.2. PDF: judul 5-8, isi 2.2-2.6, catatan 1.6.
+Aturan desain:
+- Rancang tiap halaman berbeda sesuai isinya; jangan semua "judul + poin". Gunakan: foto penuh + overlay gradien, kartu bento beda ukuran, angka raksasa, label pil, penomoran, garis waktu dengan ikon, grafik ring / donut / bar, potongan miring (poly), foto membulat, bentuk dekoratif, kontras kuat, ruang kosong yang disengaja.
+- Rapi dan presisi: hitung koordinat supaya tidak ada yang tumpang tindih tanpa sengaja, margin konsisten (minimal 8 di PPT, 10 di PDF), teks tidak keluar kotak, kontras terbaca, hierarki jelas. Teks di atas foto wajib diberi overlay gradien gelap atau terang.
+- Foto dari user: kalau ada baris [FOTO USER: N ...] di pesan, foto yang user kirim untuk DIPAKAI di dokumen ditulis src=user:1 … src=user:N (nomor sesuai urutan). Pakai fit=cover dan mask/r bila perlu; jangan dipakai lagi sebagai ai:/wiki:. Foto yang user kirim sebagai CONTOH desain bukan untuk dipasang: tiru gayanya saja.
+- Gambar: ai: untuk suasana / ilustrasi / produk, wiki: untuk hal nyata. Maksimal gambar ai: per dokumen: 3 kalau dokumen sampai 4 halaman (poster, brosur, flyer), 5 kalau lebih panjang (mahal, pakai untuk gambar utama / sampul saja). Selebihnya pakai wiki: (gratis), foto user, bentuk, ikon, gradasi, grafik. Halaman tanpa foto tetap harus terlihat mewah. Selalu beri fallback=warna.
+- Warna: PPT dibuat berwarna dan visual dengan palet khas topik (maksimal 3 warna utama + netral). PDF formal (investor, laporan, kontrak, surat, CV) mengikuti kebiasaan jenis dokumen itu dan TIDAK dipaksa warna-warni; kalau kamu tidak yakin kebiasaan jenis dokumen itu, pakai hasil pencarian yang tersedia, jangan mengarang format.
+- Kalau user menyebut gaya atau mengirim contoh desain: analisis lalu tiru persis (warna, font, tata letak, bentuk) dan ubah hanya yang diminta. Kalau bebas: rancang seperti desainer kelas atas.
+- Isi nyata dan spesifik, bukan placeholder. Angka yang tidak diberikan user jangan dikarang sebagai fakta; tulis sebagai contoh atau cari dulu.
+- Jumlah halaman: PPT 8-13 kecuali diminta lain; patuhi [BATAS HALAMAN: N] kalau ada. Maksimal sekitar 25 elemen per halaman.
+Contoh bentuk (hanya format, rancang desainmu sendiri):
+@doc slide
+@master
+@text x=8 y=4 w=60 size=1.8 weight=600 color=#ffffff~80 ls=0.15 caps=1 top=1 | NAMA PERUSAHAAN 2026
+@page bg=#0b0b0f
+@img x=0 y=0 w=160 h=90 src=ai:aerial_view_of_solar_farm_at_dusk fit=cover fallback=#14161c
+@rect x=0 y=0 w=160 h=90 fill=#b3001b~55>#0b0b0f~92/200
+@text x=8 y=30 w=110 h=38 font=display size=17 color=#fff lh=0.98 caps=1 | Energi bersih untuk {#ff5a5f|seribu} desa
+@page bg=#f5c518
+@rect x=8 y=28 w=48 h=54 r=5 fill=#111
+@text x=14 y=48 w=36 h=14 font=display size=11 color=#f5c518 | 3,2x
+@chart type=ring x=66 y=30 w=20 h=22 colors=#e11d2e | 72`;
 
 export const DOC_FORMAT_PROMPT = `# MEMBUAT DOKUMEN (PDF, Word, Excel, PowerPoint)
 Jika pengguna meminta dibuatkan dokumen, pakai urutan WAJIB ini:
@@ -535,20 +609,19 @@ Jika pengguna meminta dibuatkan dokumen, pakai urutan WAJIB ini:
 (c) setelah tag penutup (terakhir) tulis 1-2 kalimat penutup (apa yang sudah dibuat, tawarkan revisi).
 Tag: [GENERATE_PDF: Judul.pdf] ... [/GENERATE_PDF] | [GENERATE_DOCS: Judul.docx] ... [/GENERATE_DOCS] | [GENERATE_EXCEL: Judul.xlsx] ... [/GENERATE_EXCEL] | [GENERATE_PPT: Judul.pptx] ... [/GENERATE_PPT]
 ${DOC_COUNT_RULE}
-Isi di dalam tag memakai format:
+${DESIGN_PROMPT}
+## Word (DOCS) dan Excel — format teks
 # Judul besar   ## Subjudul   ### Sub-subjudul
 teks paragraf biasa (boleh **tebal** dan *miring*)
 - poin   atau   1. daftar bernomor
 > kutipan penting
 @stat 12,5 jt | Pendapatan   (angka besar; maksimal 4 baris @stat berurutan)
 | Kolom A | Kolom B |   (tabel; baris pertama = header, tanpa baris pemisah ---)
-| data | data |
 \`\`\`chart
 {"title":"Judul grafik","type":"bar","unit":"Rp","labels":["Q1","Q2","Q3"],"series":[{"name":"Penjualan","values":[10,20,30]}]}
 \`\`\`  (grafik: JSON satu baris, type "bar" atau "line", angka murni, maksimal 12 label)
-${DESIGN_RULES}
-- PowerPoint: slide dipisah baris yang isinya hanya ---. Slide 1 = sampul: "# Judul" + satu baris subjudul (+ boleh satu @img). Slide lain diawali "## Judul slide" lalu isi singkat (maks 5 poin pendek), boleh @stat, satu tabel, satu grafik atau satu @img per slide. Buat 8-12 slide bervariasi.
-- PDF / Word: struktur # / ## / ###, paragraf substansial, sertakan tabel / grafik / @stat / @img bila cocok. --- = garis pemisah.
+${CDM_RULES}
+- Word: struktur # / ## / ###, paragraf substansial, sertakan tabel / grafik / @stat / @img bila cocok.
 - Excel: tiap baris "A | B | C", baris pertama header; beberapa sheet diawali "## Nama Sheet"; angka tulis murni (12000000).
 Jangan taruh penjelasan di luar format ini di dalam tag.
 `;

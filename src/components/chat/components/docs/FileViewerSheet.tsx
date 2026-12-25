@@ -382,11 +382,10 @@ export const FileViewerSheet: React.FC<{ file: any; onClose: () => void }> = ({ 
     try {
       const f = new File([blob], name, { type: blob.type || mimeFromName(name) });
       if (nav.canShare && nav.canShare({ files: [f] })) await nav.share({ files: [f], title: name });
-      else { downloadBlob(blob, name); setToast('HP belum bisa membagikan file ini, file diunduh'); }
+      else setToast('Perangkat ini belum mendukung bagikan. Pakai tombol unduh');
     } catch (e: any) {
       if (e && e.name === 'AbortError') return;
-      downloadBlob(blob, name);
-      setToast('File diunduh');
+      setToast('Perangkat ini belum mendukung bagikan. Pakai tombol unduh');
     }
   }, [blob, name]);
 

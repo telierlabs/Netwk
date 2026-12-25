@@ -17,6 +17,7 @@ import PptxGenJS from 'pptxgenjs';
 import { DOC_EXT, DOC_MIME, DEFAULT_THEME, OFFICE_FONT, coverColors, inlineRuns, plain, parseDoc } from './docModel';
 import type { Block, ParsedDoc, DocKind, Run, Theme } from './docModel';
 import { resolveDocImages } from './docImages';
+import { designPdf, designPptx } from './docDesign';
 import type { DocImageData } from './docImages';
 import type { ChartSpec } from './chartBlocks';
 
@@ -523,6 +524,9 @@ async function buildPptx(d: ParsedDoc): Promise<Blob> {
 // ─────────────────────────────────────────────
 export async function buildDocBlob(kind: DocKind, title: string, source: string): Promise<Blob> {
   const d = parseDoc(kind, title, source);
+  // PPT / PDF desain bebas: digambar mesin canvas (gambar + teks asli untuk PPT)
+  if (d.design && kind === 'PDF') return designPdf(d.design);
+  if (d.design && kind === 'PPT') return designPptx(d.design);
   T = d.theme;
   const make = async () => (kind === 'PDF' ? buildPdf(d) : kind === 'DOCS' ? await buildDocx(d) : kind === 'EXCEL' ? buildXlsx(d) : await buildPptx(d));
   let raw: any;
@@ -552,12 +556,12 @@ export function downloadBlob(blob: Blob, filename: string) {
 /**
  * Bagikan lewat share sheet bawaan perangkat. Chrome HP hanya mengizinkan jenis file tertentu (PDF, gambar, dll),
  * jadi untuk Word / PPT / Excel yang ditolak → bagikan ringkasan teksnya lewat share sheet yang sama;
- * kalau share sheet tidak ada sama sekali (desktop) → unduh.
+ * kalau share sheet tidak ada sama sekali (desktop) → 'unsupported' (tidak mengunduh; tombol unduh punya fungsinya sendiri).
  */
 export async function shareBlob(
   blob: Blob, filename: string, kind: DocKind, fallbackText?: string,
   alt?: { blob: Blob; filename: string } | null,
-): Promise<'shared' | 'pdf' | 'text' | 'downloaded'> {
+): Promise<'shared' | 'pdf' | 'text' | 'unsupported'> {
   const nav: any = navigator;
   // 1) file aslinya (PDF selalu bisa; Word/PPT/Excel hanya di perangkat yang mengizinkan)
   try {
@@ -590,13 +594,15 @@ export async function shareBlob(
   } catch (e: any) {
     if (e && e.name === 'AbortError') return 'text';
   }
-  downloadBlob(blob, filename);
-  return 'downloaded';
+  // Bagikan TIDAK PERNAH mengunduh (ikon bagikan ≠ ikon unduh). Kalau perangkat tidak bisa, kabari saja.
+  return 'unsupported';
 }
 
 /** Versi PDF dari dokumen Word / PPT (untuk dibagikan lewat HP yang tidak mau menerima file .docx/.pptx). */
 export async function buildSharePdf(kind: DocKind, title: string, source: string): Promise<{ blob: Blob; filename: string } | null> {
   if (kind === 'PDF' || kind === 'EXCEL') return null;
-  const blob = await buildDocBlob('PDF', title, source);
+  const d = parseDoc(kind, title, source);
+  // PPT desain bebas → PDF berisi slide-nya (bukan teks biasa)
+  const blob = d.design ? await designPdf(d.design) : await buildDocBlob('PDF', title, source);
   return { blob, filename: docFileName('PDF', title) };
 }
