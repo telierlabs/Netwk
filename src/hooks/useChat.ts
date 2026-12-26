@@ -619,6 +619,9 @@ export function useChat(projects: Project[] = []) {
       try {
         const uid = auth.currentUser.uid;
         const snapshot = await getDocs(collection(db, 'users', uid, 'chats'));
+        // Kalau koneksi ke server Firestore belum nyambung, getDocs diam-diam memberi isi CACHE HP (sering kosong) tanpa error.
+        // Itu penyebab riwayat tampak kosong. Tandai, jangan hapus apa pun dari data setengah ini, dan coba ulang sampai dapat data server.
+        const fromCache = !!snapshot.metadata?.fromCache;
         const loaded: ChatSession[] = [];
         snapshot.forEach(doc => { loaded.push(doc.data() as ChatSession); });
 
@@ -626,13 +629,18 @@ export function useChat(projects: Project[] = []) {
         // Dulu setiap "chat baru" langsung tersimpan walau tidak pernah diisi, jadi menumpuk.
         // Chat kosong yang ada di dalam Project tetap dipertahankan (sengaja dibuat user).
         const empties = loaded.filter(s => !(s.messages && s.messages.length > 0) && !(s as any).projectId);
-        empties.forEach(s => { deleteDoc(doc(db, 'users', uid, 'chats', s.id)).catch(() => {}); });
+        if (!fromCache) empties.forEach(s => { deleteDoc(doc(db, 'users', uid, 'chats', s.id)).catch(() => {}); });
         const kept = loaded.filter(s => !empties.includes(s));
 
         if (kept.length > 0 && isMounted) {
           kept.sort((a, b) => Number(b.id) - Number(a.id));
-          setChatSessions(kept);
-          setActiveChatId(kept[0].id);
+          // hanya mengganti chat kosong awal (bukan chat yang sedang dipakai user saat percobaan ulang)
+          setChatSessions(prev => (prev.length === 1 && prev[0].id === 'initial' && !(prev[0].messages && prev[0].messages.length)) ? kept : prev);
+          setActiveChatId(prev => (prev === 'initial' ? kept[0].id : prev));
+        }
+        if (fromCache && isMounted) {
+          const wait = [1500, 3000, 6000, 12000, 25000, 45000][attempt];
+          if (wait) retryTimer = setTimeout(() => { if (isMounted) fetchChats(attempt + 1); }, wait);
         }
       } catch (e) {
         console.error("Error load chats from Firestore:", e);
