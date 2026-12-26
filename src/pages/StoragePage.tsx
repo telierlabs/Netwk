@@ -56,20 +56,21 @@ export const StoragePage: React.FC<StoragePageProps> = ({ onBack, onUpgradeClick
   const sub = useSubscription();
   const tx = usePageText('storage', TEXT);
 
-  // foto & gambar dokumen disimpan di Firestore; totalnya dicatat server-less di users/{uid}/chats/docimgidx
+  // foto & gambar dokumen disimpan di Firestore; totalnya dicatat di dokumen profil users/{uid}/profile/data (docImgBytes)
   const [docBytes, setDocBytes] = useState(0);
   useEffect(() => {
     const uid = auth?.currentUser?.uid;
     if (!uid) return;
     (async () => {
-      const idx = doc(db, 'users', uid, 'chats', 'docimgidx');
+      const idx = doc(db, 'users', uid, 'profile', 'data');
       const s = await getDoc(idx);
-      if (s.exists()) { setDocBytes(Math.max(0, Number((s.data() as any)?.bytes) || 0)); return; }
+      const cur = (s.data() as any)?.docImgBytes;
+      if (typeof cur === 'number') { setDocBytes(Math.max(0, cur)); return; }
       // sekali saja: hitung foto & gambar dokumen yang sudah tersimpan sebelum pencatatan ada, lalu catat totalnya
       const all = await getDocs(collection(db, 'users', uid, 'chats', 'docimg', 'files'));
       let bytes = 0, count = 0;
       all.forEach(d => { const x: any = d.data(); bytes += String(x?.data || '').length; if (Number(x?.i) === 0) count++; });
-      await setDoc(idx, { bytes: increment(bytes), count: increment(count) }, { merge: true }).catch(() => { /* gagal catat: tampil saja */ });
+      await setDoc(idx, { docImgBytes: increment(bytes), docImgCount: increment(count) }, { merge: true }).catch(() => { /* gagal catat: tampil saja */ });
       setDocBytes(bytes);
     })().catch(() => { /* gagal baca: tampil 0 */ });
   }, []);

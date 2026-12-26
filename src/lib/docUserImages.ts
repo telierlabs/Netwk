@@ -21,8 +21,8 @@ export async function cloudSaveImage(id: string, dataUrl: string): Promise<void>
     if (!uid || !dataUrl) return;
     const n = Math.ceil(dataUrl.length / CHUNK);
     for (let i = n - 1; i >= 0; i--) await setDoc(part(uid, id, i), { i, n, data: dataUrl.slice(i * CHUNK, (i + 1) * CHUNK) });
-    // total ukuran foto & gambar dokumen yang tersimpan: dibaca halaman Penyimpanan tanpa mengunduh gambarnya
-    await setDoc(doc(db, 'users', uid, 'chats', 'docimgidx'), { bytes: increment(dataUrl.length), count: increment(1) }, { merge: true }).catch(() => { /* hitungan gagal: tidak apa-apa */ });
+    // total ukuran foto & gambar dokumen: disimpan di dokumen profil users/{uid}/profile/data (BUKAN di koleksi chats, karena dokumen di sana dianggap chat dan bisa terhapus pembersih chat kosong)
+    await setDoc(doc(db, 'users', uid, 'profile', 'data'), { docImgBytes: increment(dataUrl.length), docImgCount: increment(1) }, { merge: true }).catch(() => { /* hitungan gagal: tidak apa-apa */ });
   } catch (e) { console.error('[Cylen] gagal menyimpan gambar dokumen', e); }
 }
 /** Ambil gambar dari Firestore → data URL (null kalau tidak ada). */

@@ -613,7 +613,8 @@ export function useChat(projects: Project[] = []) {
 
   useEffect(() => {
     let isMounted = true;
-    const fetchChats = async () => {
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    const fetchChats = async (attempt = 0) => {
       if (!auth?.currentUser) return;
       try {
         const uid = auth.currentUser.uid;
@@ -635,11 +636,14 @@ export function useChat(projects: Project[] = []) {
         }
       } catch (e) {
         console.error("Error load chats from Firestore:", e);
+        // Gagal baca (gangguan jaringan / Firestore sesaat): jangan dibiarkan kosong, coba lagi otomatis (2, 5, 12, 30 detik)
+        const wait = [2000, 5000, 12000, 30000][attempt];
+        if (wait && isMounted) retryTimer = setTimeout(() => { if (isMounted) fetchChats(attempt + 1); }, wait);
       }
     };
 
     const unsubscribe = auth?.onAuthStateChanged(user => { if (user) fetchChats(); });
-    return () => { isMounted = false; if (unsubscribe) unsubscribe(); };
+    return () => { isMounted = false; if (retryTimer) clearTimeout(retryTimer); if (unsubscribe) unsubscribe(); };
   }, []);
 
   // ✅ EDIT 2 (BARU): chat hasil Automations (dibikin server /api/run-tasks) muncul realtime tanpa reload

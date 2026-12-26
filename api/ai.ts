@@ -758,11 +758,36 @@ async function runwareTask(task: Record<string, unknown>): Promise<any> {
   return json?.data?.[0] || {};
 }
 
+// ── Video disalin ke Firestore (Runware menghapus file hasil setelah 7 hari) ──
+const VIDEO_CHUNK = 900_000;        // SAMA dengan CHUNK di api/video.ts
+const VIDEO_MAX_BYTES = 24_000_000;
+async function persistVideo(id: string, url: string): Promise<string> {
+  const out = `${(process.env.APP_URL || 'https://www.cylenai.com').replace(/\/+$/, '')}/api/video?id=${encodeURIComponent(id)}`;
+  try {
+    const meta = db.doc(`videoStore/${id}`);
+    if ((await meta.get()).exists) return out;
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), 30000);
+    const r = await fetch(url, { signal: ctl.signal }).finally(() => clearTimeout(t));
+    if (!r.ok) return url;
+    if (Number(r.headers.get('content-length') || 0) > VIDEO_MAX_BYTES) return url;
+    const buf = Buffer.from(await r.arrayBuffer());
+    if (!buf.length || buf.length > VIDEO_MAX_BYTES) return url;
+    const n = Math.ceil(buf.length / VIDEO_CHUNK);
+    await Promise.all(Array.from({ length: n }, (_, i) => db.doc(`videoStore/${id}/parts/${i}`).set({ b: buf.subarray(i * VIDEO_CHUNK, (i + 1) * VIDEO_CHUNK) })));
+    await meta.set({ size: buf.length, n, type: r.headers.get('content-type') || 'video/mp4', at: Date.now() });   // terakhir: video baru "ada" kalau semua bagian sudah masuk
+    return out;
+  } catch (e) {
+    console.error('[video] gagal menyimpan, pakai link Runware', String((e as any)?.message || e).slice(0, 120));
+    return url;   // gagal menyalin: tetap putar dari link Runware (berlaku 7 hari)
+  }
+}
+
 async function runwareMedia(model: string, prompt: string, pollId: string, ar = '', speechChars = VOICE_MAX_CHARS) {
   const m = MEDIA_MODELS[model];
   if (pollId) {
     const d = await runwareTask({ taskType: 'getResponse', taskUUID: pollId });
-    if (d.videoURL) return { status: 'done', url: d.videoURL, cost: Number(d.cost) };
+    if (d.videoURL) return { status: 'done', url: await persistVideo(pollId, String(d.videoURL)), cost: Number(d.cost) };
     if (d.status === 'error') throw new Error('video-failed');
     return { status: 'processing', id: pollId };
   }
