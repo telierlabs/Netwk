@@ -17,7 +17,7 @@ import { parseDesign, designText } from './docCanvas';
 import type { Design } from './docCanvas';
 import { bindUserImages } from './docUserImages';
 
-export type DocKind = 'PDF' | 'DOCS' | 'EXCEL' | 'PPT';
+export type DocKind = 'PDF' | 'DOCS' | 'EXCEL' | 'PPT' | 'ZIP';
 
 export type Block =
   | { t: 'h1' | 'h2' | 'h3' | 'p' | 'quote'; text: string }
@@ -40,23 +40,38 @@ export interface ParsedDoc {
   design?: Design;   // PPT / PDF desain bebas (format @page …), digambar oleh docCanvas.ts
 }
 
-export const DOC_EXT: Record<DocKind, string> = { PDF: 'pdf', DOCS: 'docx', EXCEL: 'xlsx', PPT: 'pptx' };
-export const DOC_LABEL: Record<DocKind, string> = { PDF: 'Dokumen PDF', DOCS: 'Dokumen Word', EXCEL: 'Spreadsheet', PPT: 'Presentasi' };
+export const DOC_EXT: Record<DocKind, string> = { PDF: 'pdf', DOCS: 'docx', EXCEL: 'xlsx', PPT: 'pptx', ZIP: 'zip' };
+export const DOC_LABEL: Record<DocKind, string> = { PDF: 'Dokumen PDF', DOCS: 'Dokumen Word', EXCEL: 'Spreadsheet', PPT: 'Presentasi', ZIP: 'Arsip ZIP' };
 export const DOC_MIME: Record<DocKind, string> = {
   PDF: 'application/pdf',
   DOCS: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   EXCEL: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   PPT: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  ZIP: 'application/zip',
 };
+
+/** ZIP: isi tag = rangkaian file. Tiap file diawali baris "@file path/nama.ext", lalu isinya apa adanya. */
+export function parseZipFiles(source: string): { path: string; content: string }[] {
+  const out: { path: string; content: string }[] = [];
+  let cur: { path: string; lines: string[] } | null = null;
+  const push = () => { if (cur && cur.path) out.push({ path: cur.path, content: cur.lines.join('\n').replace(/^\n+|\s+$/g, '') + '\n' }); };
+  for (const line of (source || '').split('\n')) {
+    const m = /^[ \t]*@file[ \t]+(\S.*?)[ \t]*$/i.exec(line);
+    if (m) { push(); cur = { path: m[1].replace(/^[\/.]+/, '').replace(/\.\.+\//g, '').replace(/\\/g, '/'), lines: [] }; }
+    else if (cur) cur.lines.push(line);
+  }
+  push();
+  return out.filter(f => f.path);
+}
 
 /** Info dokumen yang disimpan di pesan (chat pribadi & grup). */
 export interface DocInfo { kind: DocKind; name: string; source: string; intro?: string }
 
 export const stripExt = (name: string) =>
-  name.replace(/(\.(pdf|docx?|xlsx?|csv|pptx?|excel|docs|ppt))+$/i, '').trim();
+  name.replace(/(\.(pdf|docx?|xlsx?|csv|pptx?|excel|docs|ppt|zip))+$/i, '').trim();
 
 // ── Cari tag dokumen di teks mentah AI (boleh belum selesai) ──
-const TAG_RE = /\[GENERATE_(PDF|DOCS|EXCEL|PPT):\s*([^\]\n]*)\]/;
+const TAG_RE = /\[GENERATE_(PDF|DOCS|EXCEL|PPT|ZIP):\s*([^\]\n]*)\]/;
 
 export interface ExtractedDoc {
   kind: DocKind;
@@ -105,7 +120,7 @@ function designFrom(kind: DocKind, src: string): Design | null {
 
 /** Satu tag berisi dua dokumen sekaligus (tiap dokumen punya baris @theme sendiri) → pecah jadi dokumen terpisah. */
 function splitMulti(d: DocItem): DocItem[] {
-  if (d.kind === 'EXCEL') return [d];
+  if (d.kind === 'EXCEL' || d.kind === 'ZIP') return [d];
   const lines = d.source.split('\n');
   const at: number[] = [];
   lines.forEach((l, i) => { if (/^\s*@(theme|doc)\s/i.test(l)) at.push(i); });
@@ -406,6 +421,10 @@ export function parseDoc(kind: DocKind, title: string, rawSource: string): Parse
     const design = designFrom(kind, rawSource);
     if (design) return { kind, title, theme: DEFAULT_THEME, design };
   }
+  if (kind === 'ZIP') {
+    const files = parseZipFiles(rawSource);
+    return { kind, title, theme: DEFAULT_THEME, blocks: [{ t: 'h1', text: title }, { t: 'ul', items: files.map(f => f.path) }] };
+  }
   const { theme, rest: source } = parseTheme(rawSource);
   if (kind === 'PPT') {
     const chunks = splitSlides(source);
@@ -436,6 +455,7 @@ export const plain = (text: string) => inlineRuns(text).map(r => r.text).join(''
 
 // ── Langkah loading ASLI dari isi dokumen yang sedang ditulis ──
 export function liveSteps(kind: DocKind, source: string): string[] {
+  if (kind === 'ZIP') return (source.match(/^[ \t]*@file[ \t]+\S.*$/gim) || []).map(l => 'File · ' + l.replace(/^[ \t]*@file[ \t]+/i, '').slice(0, 44));
   if (isDesignSrc(source)) {
     const out: string[] = [];
     const chunks = source.split(/^[ \t]*@page\b/im).slice(1);
@@ -496,12 +516,14 @@ export function liveSteps(kind: DocKind, source: string): string[] {
 
 /** Perkiraan progres 0–0.95 dari panjang teks yang sudah ditulis. */
 export function liveProgress(kind: DocKind, source: string): number {
+  if (kind === 'ZIP') return Math.min(0.95, 1 - Math.exp(-(source || '').length / 9000));
   const expect = isDesignSrc(source) ? (kind === 'PPT' ? 9000 : 7000) : kind === 'PPT' ? 3200 : kind === 'EXCEL' ? 1500 : 4200;
   return Math.min(0.95, 1 - Math.exp(-(source || '').length / expect));
 }
 
 /** Teks cadangan untuk dokumen lama (format tag lama / user tanpa struktur): tetap jadi blok rapi. */
 export function sourceStats(d: ParsedDoc): string {
+  if (d.kind === 'ZIP') { const ul = (d.blocks || []).find(b => b.t === 'ul') as any; return `${ul ? ul.items.length : 0} file`; }
   if (d.design) return `${d.design.pages.length} ${d.design.kind === 'slide' ? 'slide' : 'halaman'}`;
   if (d.slides) return `${d.slides.length} slide`;
   if (d.sheets) return `${d.sheets.length} sheet · ${d.sheets.reduce((a, s) => a + s.rows.length, 0)} baris`;
@@ -512,6 +534,7 @@ export function sourceStats(d: ParsedDoc): string {
 /** Deteksi permintaan membuat dokumen dari pesan user (untuk kalimat loading awal). */
 const DOC_REQ = /\b(buat(?:kan|in)?|bikin(?:in)?|susun(?:kan)?|generate|create|tulis(?:kan)?|rancang)\b[^.\n]{0,60}\b(ppt|pptx|powerpoint|presentasi|slide|pdf|word|docx|dokumen|excel|xlsx|spreadsheet|csv)\b/i;
 export function detectDocRequest(text: string): string | null {
+  if (/\bzip\b/i.test(text || '') && /\b(buat(?:kan|in)?|bikin(?:in)?|kirim(?:kan|in)?|kasih|jadi(?:kan|in)?|bungkus|minta|mau|pakai|pake|make|send|create|give|export|download|unduh)\b/i.test(text || '') && !/\b(ekstrak|extract|unzip|buka)\b/i.test(text || '')) return 'file ZIP';
   const m = DOC_REQ.exec(text || '');
   if (!m) return null;
   const w = m[2].toLowerCase();
@@ -535,6 +558,7 @@ export const CARD_SHAPE: Record<DocKind, { width: string; ratio: string }> = {
   PDF: { width: 'min(235px, 68%)', ratio: '1 / 1.3' },
   DOCS: { width: 'min(235px, 68%)', ratio: '1 / 1.3' },
   EXCEL: { width: 'min(310px, 84%)', ratio: '4 / 3' },
+  ZIP: { width: 'min(235px, 68%)', ratio: '1 / 1' },
 };
 
 /** Ringkasan teks dokumen — dipakai tombol Bagikan kalau HP tidak bisa membagikan file jenis ini. */
@@ -601,6 +625,11 @@ Contoh bentuk (hanya format, rancang desainmu sendiri):
 @rect x=8 y=28 w=48 h=54 r=5 fill=#111
 @text x=14 y=48 w=36 h=14 font=display size=11 color=#f5c518 | 3,2x
 @chart type=ring x=66 y=30 w=20 h=22 colors=#e11d2e | 72`;
+
+export const ZIP_FORMAT_PROMPT = `# MEMBUAT FILE ZIP
+User minta kode / proyek dalam ZIP. Urutan WAJIB: (a) satu kalimat pembuka natural, (b) satu tag [GENERATE_ZIP: nama-proyek.zip] ... [/GENERATE_ZIP], (c) 1-2 kalimat penutup (cara menjalankan).
+Di dalam tag, tiap file diawali satu baris "@file path/nama.ext" lalu isi file LENGKAP apa adanya (tanpa pagar \`\`\`, tanpa "..." atau potongan). Sertakan semua file yang dibutuhkan agar proyek langsung jalan (misal package.json, README singkat). Jangan pakai tag dokumen lain dan jangan [GENERATE_IMAGE].
+`;
 
 export const DOC_FORMAT_PROMPT = `# MEMBUAT DOKUMEN (PDF, Word, Excel, PowerPoint)
 Jika pengguna meminta dibuatkan dokumen, pakai urutan WAJIB ini:

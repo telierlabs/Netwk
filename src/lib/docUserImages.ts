@@ -9,7 +9,7 @@
 // sehingga foto & gambar AI dokumen muncul di semua perangkat. IndexedDB hanya cache cepat di perangkat.
 // ─────────────────────────────────────────────
 import { db, auth } from './firebase';
-import { doc, setDoc, getDoc } from 'firebase/firestore';
+import { doc, setDoc, getDoc, increment } from 'firebase/firestore';
 
 const CHUNK = 700_000;
 const part = (uid: string, id: string, i: number) => doc(db, 'users', uid, 'chats', 'docimg', 'files', `${id}_${i}`);
@@ -21,6 +21,8 @@ export async function cloudSaveImage(id: string, dataUrl: string): Promise<void>
     if (!uid || !dataUrl) return;
     const n = Math.ceil(dataUrl.length / CHUNK);
     for (let i = n - 1; i >= 0; i--) await setDoc(part(uid, id, i), { i, n, data: dataUrl.slice(i * CHUNK, (i + 1) * CHUNK) });
+    // total ukuran foto & gambar dokumen yang tersimpan: dibaca halaman Penyimpanan tanpa mengunduh gambarnya
+    await setDoc(doc(db, 'users', uid, 'chats', 'docimgidx'), { bytes: increment(dataUrl.length), count: increment(1) }, { merge: true }).catch(() => { /* hitungan gagal: tidak apa-apa */ });
   } catch (e) { console.error('[Cylen] gagal menyimpan gambar dokumen', e); }
 }
 /** Ambil gambar dari Firestore → data URL (null kalau tidak ada). */

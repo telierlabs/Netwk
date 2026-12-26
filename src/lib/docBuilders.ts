@@ -14,7 +14,7 @@ import {
 } from 'docx';
 import * as XLSX from 'xlsx';
 import PptxGenJS from 'pptxgenjs';
-import { DOC_EXT, DOC_MIME, DEFAULT_THEME, OFFICE_FONT, coverColors, inlineRuns, plain, parseDoc } from './docModel';
+import { DOC_EXT, DOC_MIME, DEFAULT_THEME, OFFICE_FONT, coverColors, inlineRuns, plain, parseDoc, parseZipFiles } from './docModel';
 import type { Block, ParsedDoc, DocKind, Run, Theme } from './docModel';
 import { resolveDocImages } from './docImages';
 import { designPdf, designPptx } from './docDesign';
@@ -523,6 +523,12 @@ async function buildPptx(d: ParsedDoc): Promise<Blob> {
 // PINTU UTAMA + unduh / bagikan
 // ─────────────────────────────────────────────
 export async function buildDocBlob(kind: DocKind, title: string, source: string): Promise<Blob> {
+  if (kind === 'ZIP') {
+    const JSZip = (await import('jszip')).default;
+    const zip = new JSZip();
+    parseZipFiles(source).forEach(f => zip.file(f.path, f.content));
+    return await zip.generateAsync({ type: 'blob', mimeType: DOC_MIME.ZIP, compression: 'DEFLATE' });
+  }
   const d = parseDoc(kind, title, source);
   // PPT / PDF desain bebas: digambar mesin canvas (gambar + teks asli untuk PPT)
   if (d.design && kind === 'PDF') return designPdf(d.design);

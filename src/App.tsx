@@ -671,7 +671,7 @@ export default function App() {
       if (r.ok) return true;
       const en = themeProfile.lang === 'en';
       showToast(r.reason === 'limit'
-        ? (en ? 'Daily limit reached' : 'Batas harian habis')
+        ? (en ? 'Allowance used up. Refills at 00:00 (Jakarta)' : 'Jatah habis. Terisi lagi jam 00.00 WIB')
         : (en ? 'Could not check your quota, try again' : 'Gagal cek jatah, coba lagi'));
       return false;
     } finally {

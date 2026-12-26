@@ -90,7 +90,8 @@ async function loadAi(prompt: string): Promise<CanvasImageSource | null> {
   }
   try {
     const { generateImageWithGemini } = await import('../services/geminiService');
-    const url = await generateImageWithGemini(prompt);
+    const { withDocImages } = await import('./chatGate');
+    const url = await withDocImages(() => generateImageWithGemini(prompt));
     if (!url) return null;
     const blob = await dataUrlToBlob(url);
     if (!blob) return null;

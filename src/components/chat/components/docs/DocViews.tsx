@@ -13,7 +13,7 @@
 // ─────────────────────────────────────────────
 import React, { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { FileText, Presentation, FileSpreadsheet, Download, Share2, X, ChevronRight, Loader2 } from 'lucide-react';
+import { FileText, Presentation, FileSpreadsheet, Archive, Download, Share2, X, ChevronRight, Loader2 } from 'lucide-react';
 import { ChatChart } from '../media/ChatChart';
 import {
   CARD_SHAPE, DEFAULT_THEME, DOC_LABEL, FONT_STACK, coverColors, docTextOutline, inlineRuns, liveProgress, liveSteps,
@@ -57,7 +57,7 @@ export const HelixNote: React.FC<{ text?: string }> = ({ text }) => (
 );
 
 const KindIcon: React.FC<{ kind: DocKind; size?: number }> = ({ kind, size = 16 }) =>
-  kind === 'PPT' ? <Presentation size={size} /> : kind === 'EXCEL' ? <FileSpreadsheet size={size} /> : <FileText size={size} />;
+  kind === 'ZIP' ? <Archive size={size} /> : kind === 'PPT' ? <Presentation size={size} /> : kind === 'EXCEL' ? <FileSpreadsheet size={size} /> : <FileText size={size} />;
 
 // ── Foto dokumen ──
 const DocPhoto: React.FC<{ src: string; caption?: string; ratio?: string; radius?: number; fontPx?: string }> = ({ src, caption, ratio = '16 / 10', radius = 8, fontPx = '11px' }) => {

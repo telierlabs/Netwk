@@ -1,5 +1,7 @@
-import React, { useMemo } from 'react';
-import { X, MessageSquare, Library, Brain, Check } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { X, MessageSquare, Library, Brain, Check, FileText } from 'lucide-react';
+import { doc, getDoc } from 'firebase/firestore';
+import { db, auth } from '../lib/firebase';
 import { cn } from '../lib/utils';
 import { usePageText } from '../lib/i18n';
 import { useSubscription } from '../hooks/useSubscription';
@@ -25,7 +27,7 @@ const TEXT: Record<string, Record<string, string>> = {
     title: 'Penyimpanan', close: 'Tutup',
     usedOf: '{u} dari {t} telah digunakan', plan: 'Paket {p}',
     almostFull: 'Penyimpanan hampir penuh', full: 'Penyimpanan Anda penuh',
-    breakdown: 'Rincian', chats: 'Obrolan', library: 'Perpustakaan', memory: 'Memori',
+    breakdown: 'Rincian', chats: 'Obrolan', library: 'Perpustakaan', memory: 'Memori', docs: 'Dokumen & foto',
     plans: 'Kapasitas tiap paket', current: 'Paket kamu',
     upgrade: 'Tingkatkan paket', note: 'Angka berupa perkiraan dari data yang tersimpan di akunmu.',
   },
@@ -33,7 +35,7 @@ const TEXT: Record<string, Record<string, string>> = {
     title: 'Storage', close: 'Close',
     usedOf: '{u} of {t} used', plan: '{p} plan',
     almostFull: 'Storage almost full', full: 'Your storage is full',
-    breakdown: 'Breakdown', chats: 'Chats', library: 'Library', memory: 'Memory',
+    breakdown: 'Breakdown', chats: 'Chats', library: 'Library', memory: 'Memory', docs: 'Documents & photos',
     plans: 'Capacity per plan', current: 'Your plan',
     upgrade: 'Upgrade plan', note: 'Figures are estimates based on the data saved in your account.',
   },
@@ -54,6 +56,14 @@ export const StoragePage: React.FC<StoragePageProps> = ({ onBack, onUpgradeClick
   const sub = useSubscription();
   const tx = usePageText('storage', TEXT);
 
+  // foto & gambar dokumen disimpan di Firestore; totalnya dicatat server-less di users/{uid}/chats/docimgidx
+  const [docBytes, setDocBytes] = useState(0);
+  useEffect(() => {
+    const uid = auth?.currentUser?.uid;
+    if (!uid) return;
+    getDoc(doc(db, 'users', uid, 'chats', 'docimgidx')).then(s => setDocBytes(Math.max(0, Number((s.data() as any)?.bytes) || 0))).catch(() => { /* gagal baca: tampil 0 */ });
+  }, []);
+
   const planId = sub.isActive && PLAN_LIMITS.some(p => p.id === sub.plan) ? sub.plan : 'free';
   const plan = PLAN_LIMITS.find(p => p.id === planId)!;
   const limit = plan.mb * 1024 * 1024;
@@ -62,8 +72,9 @@ export const StoragePage: React.FC<StoragePageProps> = ({ onBack, onUpgradeClick
     const chats = sizeOf(chatSessions);
     const lib = sizeOf(savedItems);
     const mem = sizeOf(memoryItems);
-    return { chats, lib, mem, total: chats + lib + mem };
-  }, [chatSessions, savedItems, memoryItems]);
+    const docs = docBytes;
+    return { chats, lib, mem, docs, total: chats + lib + mem + docs };
+  }, [chatSessions, savedItems, memoryItems, docBytes]);
 
   const pct = Math.min(100, (parts.total / limit) * 100);
   const w = (n: number) => `${Math.min(100, (n / limit) * 100)}%`;
@@ -73,6 +84,7 @@ export const StoragePage: React.FC<StoragePageProps> = ({ onBack, onUpgradeClick
     { key: 'chats', icon: <MessageSquare size={22} />, label: tx.chats, bytes: parts.chats, op: 1 },
     { key: 'library', icon: <Library size={22} />, label: tx.library, bytes: parts.lib, op: 0.6 },
     { key: 'memory', icon: <Brain size={22} />, label: tx.memory, bytes: parts.mem, op: 0.3 },
+    { key: 'docs', icon: <FileText size={22} />, label: tx.docs, bytes: parts.docs, op: 0.15 },
   ];
 
   return (

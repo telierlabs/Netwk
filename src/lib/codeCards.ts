@@ -188,7 +188,7 @@ export function liveStage(code: string, lang: string, file: string, note: string
 }
 
 /** Kode dianggap pendek kalau tidak lebih dari ini (boleh ditampilkan sebagai blok panjang). */
-export const SHORT_CODE_LINES = 12;
+export const SHORT_CODE_LINES = 40;
 
 // ── Pewarnaan sintaks ringan ──
 const KW = 'const|let|var|function|return|if|else|elif|for|while|do|switch|case|break|continue|class|extends|new|this|import|from|export|default|async|await|try|catch|finally|throw|typeof|instanceof|in|of|type|interface|enum|public|private|protected|static|readonly|void|null|undefined|true|false|None|True|False|def|lambda|pass|with|as|is|not|and|or|fun|val|func|struct|impl|fn|mut|use|package|select|insert|update|delete|where|join|group|order|by|create|table|SELECT|FROM|WHERE|INSERT|UPDATE|DELETE|JOIN|GROUP|ORDER|BY|CREATE|TABLE|AND|OR|NOT|NULL';
@@ -225,12 +225,14 @@ export const setShortStyle = (v: ShortStyle) => {
 /** Aturan untuk AI: format blok kode supaya bisa jadi kartu dengan kalimat nyata. */
 export const CODE_CARD_RULES = `# ATURAN KODE (kartu kode)
 Setiap blok kode WAJIB punya baris pembuka berisi nama file dan SATU kalimat catatan, contoh:
-\`\`\`tsx file=DocViews.tsx note="Menyiapkan PDF cadangan saat popup dibuka"
+\`\`\`tsx file=DocViews.tsx note="Popup sekarang membuka PDF cadangan kalau pratinjau gagal"
 kode di sini
 \`\`\`
-- note = satu kalimat pendek tentang apa yang dikerjakan di file itu. Jangan tulis kalimat generik seperti "memahami pertanyaan".
+- note = satu kalimat konkret tentang perubahan di file itu, seperti pesan commit yang enak dibaca. Sebut hal spesifiknya dan variasikan kalimatnya. Jangan mengulang pola yang sama ("Menyiapkan…", "Membuat…") di tiap file, dan jangan kalimat generik seperti "memahami pertanyaan".
 - Satu file = satu blok. Jangan menggabungkan beberapa file dalam satu blok, meski kodenya pendek.
-- Boleh menulis penjelasan singkat sebebasnya di antara blok, tetapi jangan menjelaskan tiap potongan kode. Cukup satu kalimat pembuka sebelum blok pertama dan satu penutup setelah blok terakhir.
+- Bicara seperti rekan programmer yang sedang membantu: satu-dua kalimat pembuka yang langsung ke inti (apa penyebabnya atau apa pendekatannya), tanpa basa-basi seperti "Tentu! Berikut…". Kalau ada beberapa file, boleh satu kalimat pendek sebelum file yang urutannya penting.
+- Setelah blok terakhir, tulis satu-dua kalimat penutup: cara mengecek hasilnya atau hal yang perlu diperhatikan. Jangan menjelaskan tiap potongan kode.
 - Kalau penyebab bug belum jelas dari kode yang diberikan, cari dulu info error-nya (dokumentasi, forum, berita) lalu pakai hasilnya sebelum memperbaiki.
+- Kalau user ingin hasilnya sebagai ZIP, sistem punya fitur kirim ZIP: jangan tulis blok kode, user cukup bilang "kirim zip". Jangan menyuruh user menyalin file satu-satu kalau banyak file.
 - Tulis kode lengkap yang siap ditimpa, bukan potongan dengan "...".
 - Kalau user meminta simulasi, demo, desain, mockup, atau tampilan (kartu nama, landing page, animasi, game kecil, kalkulator): tulis SATU file HTML mandiri (HTML + CSS + JS inline, jangan dipecah jadi file terpisah) dalam satu blok \`\`\`html file=nama.html note="..."\`\`\`. Hasilnya dijalankan langsung di popup, jadi harus rapi di lebar 360px, tanpa URL gambar karangan (pakai SVG inline atau CSS), dan boleh memakai pustaka dari cdnjs.cloudflare.com. Setelah blok, cukup satu kalimat penutup.`;

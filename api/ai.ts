@@ -42,18 +42,19 @@ type PlanId = 'free' | 'lite' | 'plus' | 'pro';
 const PLAN_RANK: Record<PlanId, number> = { free: 0, lite: 1, plus: 2, pro: 3 };
 
 const TEST_BUDGET = 0.02;                                   // jatah langganan TES (bayar Rp10.000): kecil supaya bisa dihabiskan saat uji
-const FREE_CREDIT = 0.03;                                   // kredit gratis, TIAP HARI per akun (dolar, reset 00.00 WIB)
+const FREE_CREDIT = 0.09;                                   // kredit gratis, TIAP HARI per akun (dolar, reset 00.00 WIB)
 const WEEKLY_BUDGET: Record<string, number> = { lite: 5.52, plus: 8.14, pro: 12.39 }; // batas AI per minggu (dolar)
 const MEDIA_DAILY: Record<string, number> = { lite: 0.1076, plus: 0.1666, pro: 0.2204 }; // jatah media per hari (gambar + video), tidak bisa dipakai chat di hari yang sama
 const RESERVE_FRACTION = 0.1;                               // 10% terakhir hanya untuk model hemat
 const PREMIUM_DAY_FACTOR = 2.5;                             // model non-hemat: maksimal 2,5x rata-rata harian
 const DAY_MS = 86400000;
 // batas keras gambar / video / suara, semua per hari (termasuk paket gratis)
-const CAPS: Record<PlanId, { img: number; vid: number; voice: number }> = {
-  free: { img: 5, vid: 0, voice: 1800 },
-  lite: { img: 10, vid: 2, voice: 10000 },
-  plus: { img: 20, vid: 3, voice: 20000 },
-  pro: { img: 25, vid: 4, voice: 30000 },
+// dimg = gambar AI di DALAM dokumen (poster, brosur, PPT): jatah terpisah dari gambar biasa, supaya membuat dokumen tidak menghabiskan jatah gambar
+const CAPS: Record<PlanId, { img: number; vid: number; voice: number; dimg: number }> = {
+  free: { img: 5, vid: 0, voice: 1800, dimg: 6 },
+  lite: { img: 10, vid: 2, voice: 10000, dimg: 24 },
+  plus: { img: 20, vid: 3, voice: 20000, dimg: 40 },
+  pro: { img: 25, vid: 4, voice: 30000, dimg: 60 },
 };
 const VOICE_PRICE = 0.000004;                               // HeyGen per huruf
 const IMAGE_COST: Record<string, number> = { 'runware:400@6': 0.00104 };
@@ -136,7 +137,7 @@ function rollWallet(w: any, sub: Sub, now: number): any {
   }
   const today = wibDay();
   if (!o.day || o.day.d !== today) {
-    // paket gratis: jatah $0.03 dan batas gambar dimulai lagi tiap hari (00.00 WIB), sisa kemarin hangus
+    // paket gratis: jatah $0.09 dan batas gambar dimulai lagi tiap hari (00.00 WIB), sisa kemarin hangus
     if (sub.plan === 'free') { o.spent = 0; o.mediaSpent = 0; o.tot = { img: 0, vid: 0, voice: 0 }; }
     o.day = emptyDay(today);
   }
@@ -365,8 +366,8 @@ async function settle(ctx: Ctx, model: string, usage: any, inChars: number, outC
 // Gambar / video / suara: cek batas keras + potong saldo SEBELUM dikerjakan. Gagal dikerjakan → dikembalikan (refundMedia).
 // Angka awal = harga tabel Runware; begitu Runware mengirim biaya asli, angkanya diganti (applyRealMedia).
 type MediaKind = 'img' | 'vid' | 'voice';
-interface Reservation { kind: MediaKind; amount: number; cost: number; rec: number; mediaPart: number; day: string; total: boolean; ev: string }
-async function reserveMedia(ctx: Ctx, kind: MediaKind, cost: number, amount: number, model: string): Promise<{ ok: boolean; r?: Reservation; err?: Refuse }> {
+interface Reservation { ctr?: string; kind: MediaKind; amount: number; cost: number; rec: number; mediaPart: number; day: string; total: boolean; ev: string }
+async function reserveMedia(ctx: Ctx, kind: MediaKind, cost: number, amount: number, model: string, docImg = false): Promise<{ ok: boolean; r?: Reservation; err?: Refuse }> {
   if (!SALDO_AKTIF) {
     const c = kind === 'voice' ? amount * VOICE_PRICE : cost;
     console.log('[biaya]', kind, c, ENV);
@@ -375,13 +376,14 @@ async function reserveMedia(ctx: Ctx, kind: MediaKind, cost: number, amount: num
     return { ok: true, r: { kind, amount, cost: 0, rec: c, mediaPart: 0, day: '', total: false, ev } };
   }
   const run = () => mutate(ctx, (o, p) => {
-    const cap = CAPS[o.plan as PlanId][kind];
+    const ctr = docImg && kind === 'img' ? 'dimg' : kind;   // penghitung jatah: gambar dokumen punya sendiri
+    const cap = (CAPS[o.plan as PlanId] as any)[ctr] as number;
     if (cap <= 0) return { ok: false, err: (kind === 'vid' ? (ctx.fb ? 'balance' : 'video-locked') : 'cap') as Refuse };
     const total = false; // semua paket (juga gratis) dihitung per hari
     const c = total ? o.tot : o.day;
     let amt = amount;
     if (kind === 'voice') amt = Math.min(amount, cap - (Number(c.voice) || 0));      // suara: dipotong sesuai sisa jatah
-    else if ((Number(c[kind]) || 0) + amount > cap) return { ok: false, err: 'cap' as Refuse };
+    else if ((Number(c[ctr]) || 0) + amount > cap) return { ok: false, err: 'cap' as Refuse };
     if (kind === 'voice' && amt < 20) return { ok: false, err: 'cap' as Refuse };
     const realCost = kind === 'voice' ? amt * VOICE_PRICE : cost;
     const mediaPart = kind === 'voice' ? 0 : Math.max(0, Math.min(realCost, (Number(o.media) || 0) - (Number(o.day.media) || 0)));
@@ -389,8 +391,8 @@ async function reserveMedia(ctx: Ctx, kind: MediaKind, cost: number, amount: num
     o.spent = (Number(o.spent) || 0) + realCost;
     o.mediaSpent = (Number(o.mediaSpent) || 0) + mediaPart;
     o.day.media = (Number(o.day.media) || 0) + mediaPart;
-    c[kind] = (Number(c[kind]) || 0) + amt;
-    return { ok: true, r: { kind, amount: amt, cost: realCost, rec: realCost, mediaPart, day: String(o.day.d), total, ev: '' } as Reservation };
+    c[ctr] = (Number(c[ctr]) || 0) + amt;
+    return { ok: true, r: { ctr, kind, amount: amt, cost: realCost, rec: realCost, mediaPart, day: String(o.day.d), total, ev: '' } as Reservation };
   });
   let res = await run();
   // jatah langganan habis → coba jatah gratis harian (aturan paket gratis: gambar 5/hari, tanpa video)
@@ -413,7 +415,8 @@ async function refundMedia(ctx: Ctx, r: Reservation) {
       const c = r.total ? o.tot : o.day;
       if (r.total || o.day.d === r.day) {
         if (!r.total) o.day.media = Math.max(0, (Number(o.day.media) || 0) - r.mediaPart);
-        c[r.kind] = Math.max(0, (Number(c[r.kind]) || 0) - r.amount);
+        const k = r.ctr || r.kind;
+        c[k] = Math.max(0, (Number(c[k]) || 0) - r.amount);
       }
     }));
   } catch (e) { await failLog('refund', { uid: ctx.uid, r }, e); }
@@ -474,8 +477,10 @@ async function useTicket(ctx: Ctx, id: string, maxUses = TICKET_MAX_USES): Promi
 //  MODEL & MEDIA
 // ══════════════════════════════════════════════════════════════════════
 const RUNWARE_URL = 'https://api.runware.ai/v1/chat/completions';
-const RUNWARE_MAX_TOKENS = 8192;          // batas panjang jawaban (pengaman biaya)
-const RUNWARE_MAX_INPUT_CHARS = 60000;   // batas total teks ke AI (±15 ribu token), pengaman biaya
+const RUNWARE_MAX_TOKENS = 8192;          // batas panjang jawaban obrolan biasa (pengaman biaya)
+const RUNWARE_BIG_TOKENS = 16384;         // kode panjang / rumit
+const RUNWARE_DOC_TOKENS = 20000;         // dokumen desain (PPT / PDF) butuh banyak teks. Tetap dibatasi kemampuan saldo (evalChat)
+const RUNWARE_MAX_INPUT_CHARS = 150000;  // batas total teks ke AI (±40 ribu token), pengaman biaya
 const RUNWARE_CHAT_MODELS = new Set(Object.keys(CHAT_PRICES));
 
 // Model gambar / video / suara Runware (nama lama tetap diterima dari app; SEMUA video dijalankan oleh Seedance)
@@ -575,6 +580,9 @@ const packText = (text: string) => ({ text, candidates: [{ content: { parts: [{ 
 const M_CHEAP = 'deepseek:v4@flash';                 // paling murah: obrolan, berita, kode ringan
 const M_CODE = 'anthropic:claude@haiku-5.5';          // kode panjang / rumit, dokumen
 const M_BACKUP = 'google:gemini@3.1-flash-lite';      // cadangan
+// DOKUMEN (PPT / PDF / Word / Excel): selalu model lebih murah dari Haiku, apa pun model yang dipilih user.
+const M_DOC = 'deepseek:v4@flash';
+const M_DOC2 = 'openai:gpt@6-luna';
 const FIRST_TOKEN_MS = 15000;                         // model murah belum menjawab dalam 15 detik → pindah ke cadangan
 
 const textOfContent = (c: any) => (Array.isArray(c?.parts) ? c.parts : []).map((p: any) => (typeof p?.text === 'string' ? p.text : '')).join('\n');
@@ -582,10 +590,8 @@ const CODE_SIGNS = /```|<\/?(html|body|div|span|script|style|head|section|button
 const CODE_WORDS = /\b(kode|code|coding|script|bug|error|eror|fungsi|function|komponen|component|html|css|tsx?|jsx?|python|sql|api|refactor|debug|program|website|web|aplikasi|app)\b/i;
 const HEAVY_WORDS = /\b(arsitektur|architecture|refactor|optimasi|optimize|algoritma|algorithm|full ?stack|aplikasi lengkap|website lengkap|sistem lengkap|buat(kan|in)? (aplikasi|website|game|sistem)|migrasi|security|keamanan)\b/i;
 
-// Keputusan dibuat dari isi pesan saja (tanpa acak), jadi satu chat tidak ganti-ganti model:
-// obrolan / berita / pencarian / kode ringan → DeepSeek. Kode panjang atau rumit, dan dokumen → Claude Haiku.
-// Kalau 6 pesan terakhir masih berisi kode panjang, tetap di model kode (tidak balik-balik).
-function cylenRoute(r: any): { chain: string[]; maxTokens: number } {
+// Membaca jenis permintaan dari isi pesan (tanpa acak, jadi satu chat tidak ganti-ganti model).
+function classify(r: any) {
   const contents: any[] = Array.isArray(r.contents) ? r.contents : [];
   const lastIdx = contents.map((c) => c?.role).lastIndexOf('user');
   const last = lastIdx >= 0 ? textOfContent(contents[lastIdx]) : '';
@@ -593,27 +599,63 @@ function cylenRoute(r: any): { chain: string[]; maxTokens: number } {
   const cut = last.search(/\n\n\[(INSTRUKSI SISTEM|ATURAN TAMPILAN|PENTING|AKSI AGENT|HASIL AKSI|INSTRUKSI PROJECT)/);
   const userText = cut > 0 ? last.slice(0, cut) : last;
   const isDoc = /ini permintaan dokumen|\[GENERATE_(?!IMAGE)[A-Z_]+/.test(last);
+  const isAgent = /\[(AKSI AGENT|HASIL AKSI)/.test(last);
   const codeBlocks = (userText.match(/```/g) || []).length / 2;
   const hasCode = CODE_SIGNS.test(userText);
   const bigCode = hasCode && (userText.length > 1800 || codeBlocks >= 2);
   const heavyAsk = HEAVY_WORDS.test(userText) && (CODE_WORDS.test(userText) || hasCode);
   const recentBigCode = contents.slice(Math.max(0, lastIdx - 5), lastIdx).some((c) => { const t = textOfContent(c); return t.length > 1500 && /```/.test(t); });
-  const strong = isDoc || bigCode || heavyAsk || (recentBigCode && (hasCode || CODE_WORDS.test(userText)));
-  if (strong) return { chain: [M_CODE, M_BACKUP, M_CHEAP], maxTokens: RUNWARE_MAX_TOKENS };
-  return { chain: [M_CHEAP, M_CODE, M_BACKUP], maxTokens: hasCode ? RUNWARE_MAX_TOKENS : 3000 };
+  const strongCode = bigCode || heavyAsk || (recentBigCode && (hasCode || CODE_WORDS.test(userText)));
+  // sapaan / ucapan singkat: jawaban pendek, tanpa "mikir" → hemat token
+  const greet = !hasCode && !isDoc && !isAgent && userText.trim().length <= 40
+    && /^(hai|halo|hallo|hi|hello|hey|p|oi|woi|tes|test|assalamu'?alaikum|selamat (pagi|siang|sore|malam)|makasih|terima ?kasih|thanks?|ok|oke|sip|yoi|mantap|siap|sama[- ]sama)(\s+(cylen|kak|bro|sis|ya+|dong|deh|nih|banget|gan|min|semua|pagi|siang|sore|malam|apa kabar))*[\s!.,?]*$/i.test(userText.trim());
+  // mode suara (Live Voice): jawaban pendek untuk diucapkan → selalu model hemat, apa pun model pilihan user
+  const isVoice = /Bicaralah natural seperti ngobrol langsung|Jawab natural seperti ngobrol, tanpa markdown berat/.test(last);
+  return { isDoc, isAgent, hasCode, strongCode, greet, isVoice };
+}
+// model "paling berat" (Opus, Fable, Astra, Neon): tidak dipakai untuk membuat dokumen dan langkah agen, dialihkan ke model lain
+const isHeavyModel = (m: string) => (CHAT_PRICES[m]?.out || 0) >= 15;
+const GREET_TOKENS = 400;
+const VOICE_REPLY_TOKENS = 700;   // jawaban suara: 1-4 kalimat
+const isDocAsk = (r: any) => classify(r).isDoc;
+// Obrolan biasa (bukan dokumen / agen / kode): mikir minimal supaya jawaban langsung keluar, lebih cepat untuk semua paket
+const fastChat = (r: any) => { const c = classify(r); return c.greet || c.isVoice || (!c.isDoc && !c.isAgent && !c.hasCode); };
+
+// Dokumen → model murah khusus dokumen (jawaban panjang). Agen & kode panjang/rumit → Claude Haiku (lebih teliti).
+// Obrolan / berita / pencarian / kode ringan → DeepSeek. Kalau 6 pesan terakhir masih berisi kode panjang, tetap di model kode.
+function cylenRoute(r: any): { chain: string[]; maxTokens: number } {
+  const c = classify(r);
+  if (c.isDoc) return { chain: [M_DOC, M_DOC2, M_BACKUP], maxTokens: RUNWARE_DOC_TOKENS };
+  if (c.isVoice) return { chain: [M_CHEAP, M_CODE, M_BACKUP], maxTokens: VOICE_REPLY_TOKENS };
+  if (c.strongCode) return { chain: [M_CODE, M_BACKUP, M_CHEAP], maxTokens: RUNWARE_BIG_TOKENS };
+  if (c.isAgent) return { chain: [M_CODE, M_CHEAP, M_BACKUP], maxTokens: RUNWARE_MAX_TOKENS };
+  if (c.greet) return { chain: [M_CHEAP, M_CODE, M_BACKUP], maxTokens: GREET_TOKENS };
+  return { chain: [M_CHEAP, M_CODE, M_BACKUP], maxTokens: c.hasCode ? RUNWARE_MAX_TOKENS : 3000 };
 }
 
-async function runwareReply(res: VercelResponse, ctx: Ctx, r: any, headers: Record<string, string>, fallbacks: string[] = [], maxTokens = RUNWARE_MAX_TOKENS) {
+async function runwareReply(res: VercelResponse, ctx: Ctx, r: any, headers: Record<string, string>, fallbacks: string[] = [], maxTokens = RUNWARE_MAX_TOKENS, light = false) {
   const key = (process.env.RUNWARE_API_KEY_CYLENAI || '').trim();
   if (!key) return res.status(500).json({ error: { code: 500, message: 'NO_API_KEY', status: 'ERR' } });
 
   const messages = toRunwareMessages(r);
   if (!messages) return res.status(400).json({ error: { code: 400, message: 'attachment-not-supported', status: 'ERR' } });
-  // terlalu panjang: pesan terakhir dipotong di tengah (awal + akhir tetap ada), bukan ditolak, supaya user tidak melihat error
-  const total = messages.reduce((n, m) => n + m.content.length, 0);
-  if (total > RUNWARE_MAX_INPUT_CHARS) {
+  // terlalu panjang: yang dibuang adalah RIWAYAT PALING LAMA (bukan isi pesan user). Pesan terakhir user tetap utuh.
+  const sum = () => messages.reduce((n, m) => n + m.content.length, 0);
+  while (sum() > RUNWARE_MAX_INPUT_CHARS) {
+    const idx = messages.findIndex((m) => m.role !== 'system');
+    if (idx === -1 || idx >= messages.length - 1) break;      // tinggal pesan terakhir
+    messages.splice(idx, 1);
+    // riwayat harus dimulai dari pesan user
+    while (messages.length > 1) {
+      const j = messages.findIndex((m) => m.role !== 'system');
+      if (j !== -1 && j < messages.length - 1 && messages[j].role === 'assistant') messages.splice(j, 1); else break;
+    }
+  }
+  // pesan terakhir saja sudah melebihi batas (sangat jarang): terpaksa dipotong di tengah, tapi batasnya jauh di atas pesan biasa
+  const over = sum() - RUNWARE_MAX_INPUT_CHARS;
+  if (over > 0) {
     const last = messages[messages.length - 1];
-    const keep = Math.max(2000, last.content.length - (total - RUNWARE_MAX_INPUT_CHARS));
+    const keep = Math.max(2000, last.content.length - over);
     const half = Math.floor(keep / 2);
     last.content = last.content.slice(0, half) + '\n…(bagian tengah dipotong karena terlalu panjang)…\n' + last.content.slice(-half);
   }
@@ -643,7 +685,8 @@ async function runwareReply(res: VercelResponse, ctx: Ctx, r: any, headers: Reco
     let outChars = 0;
     try {
       const SO = { include_usage: true };
-      let up = await call({ reasoning_effort: 'low', stream_options: SO });
+      let up = await call({ reasoning_effort: light ? 'minimal' : 'low', stream_options: SO });
+      if (light && (up.status === 400 || up.status === 422)) up = await call({ reasoning_effort: 'low', stream_options: SO });
       if (up.status === 400 || up.status === 422) up = await call({ stream_options: SO });
       if (up.status === 400 || up.status === 422) up = await call({});
       if (!up.ok || !up.body) {
@@ -783,7 +826,7 @@ async function defaultText(ctx: Ctx, r: any) {
     ...(Object.keys(inputs).length ? { inputs } : {}),
     settings: {
       ...(system ? { systemPrompt: system.slice(0, 200000) } : {}),
-      maxTokens: Math.min(Number(r.config?.maxOutputTokens) || 4096, 16384),
+      maxTokens: isDocAsk(r) ? 16384 : Math.min(Number(r.config?.maxOutputTokens) || 4096, 16384),
       thinkingLevel: r.config?.thinkingConfig ? 'medium' : 'low',
     },
     deliveryMethod: 'sync',
@@ -808,14 +851,14 @@ async function defaultText(ctx: Ctx, r: any) {
   return packText(text);
 }
 
-async function defaultImage(ctx: Ctx, r: any) {
+async function defaultImage(ctx: Ctx, r: any, docImg = false) {
   const list = Array.isArray(r.contents) ? r.contents : [r.contents];
   const parts: any[] = list.flatMap((c: any) => (typeof c === 'string' ? [{ text: c }] : Array.isArray(c?.parts) ? c.parts : []));
   const prompt = parts.map((p) => p?.text || '').filter(Boolean).join('\n').slice(0, 2000);
   const refs = parts.filter((p) => p?.inlineData?.data).map((p) => `data:${p.inlineData.mimeType || 'image/jpeg'};base64,${p.inlineData.data}`);
   const model = refs.length ? EDIT_IMAGE_MODEL : DEFAULT_IMAGE_MODEL;
   const est = IMAGE_COST[model] ?? IMAGE_COST_FALLBACK;
-  const rs = await reserveMedia(ctx, 'img', est, 1, model);
+  const rs = await reserveMedia(ctx, 'img', est, 1, model, docImg && !refs.length);
   if (!rs.ok) throw Object.assign(new Error(rs.err), { refuse: rs.err });
   try {
     const d = await runwareTask({
@@ -890,11 +933,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (pollId) {
       if (!(await useLite(uid))) return refuse(res, 'cap');
     } else {
-      if (mkind !== 'voice' && !(await useTicket(ctx, String(req.headers['x-cylen-ticket'] || ''), MEDIA_PER_TICKET))) return refuse(res, 'cap');
+      // gambar di dalam dokumen: tanpa tiket pesan (dokumen bisa butuh >3 gambar), dibatasi jatah dokumen harian + saldo
+      const docImg = mkind === 'image' && String(req.headers['x-cylen-doc'] || '') === '1';
+      if (mkind !== 'voice' && !docImg && !(await useTicket(ctx, String(req.headers['x-cylen-ticket'] || ''), MEDIA_PER_TICKET))) return refuse(res, 'cap');
       const t = /^cylen-tts:(\d{1,2}):([\s\S]+)$/.exec(prompt);
       const chars = mkind === 'voice' ? Math.min(VOICE_MAX_CHARS, (t ? t[2] : prompt).length) : 1;
       const cost = mkind === 'video' ? videoCost(ar) : mkind === 'voice' ? chars * VOICE_PRICE : IMAGE_COST[realModel] ?? IMAGE_COST_FALLBACK;
-      const rs = await reserveMedia(ctx, mkind === 'video' ? 'vid' : mkind === 'voice' ? 'voice' : 'img', cost, chars, realModel);
+      const rs = await reserveMedia(ctx, mkind === 'video' ? 'vid' : mkind === 'voice' ? 'voice' : 'img', cost, chars, realModel, docImg);
       if (!rs.ok) return refuse(res, rs.err);
       rsv = rs.r;
       if (mkind === 'voice') speechChars = rs.r.amount;
@@ -917,7 +962,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   const heavy = kind === 'stream' || isImage || isRunware;
   if (!heavy && r.config) r.config.maxOutputTokens = Math.min(Number(r.config.maxOutputTokens) || 1024, 1500); // model berbayar selalu wajib tiket
-  const allowed = heavy ? await useTicket(ctx, String(req.headers['x-cylen-ticket'] || '')) : await useLite(uid);
+  // gambar di dalam dokumen: jatah dokumen harian (CAPS.dimg) + saldo yang membatasi, tidak lewat tiket pesan (maks 3 per pesan)
+  const docImgReq = isImage && String(req.headers['x-cylen-doc'] || '') === '1';
+  const allowed = docImgReq ? true : heavy ? await useTicket(ctx, String(req.headers['x-cylen-ticket'] || '')) : await useLite(uid);
   if (!allowed) {
     return res.status(429).json({ error: { code: 429, message: heavy ? 'Batas harian habis' : 'Terlalu banyak permintaan hari ini', status: 'RESOURCE_EXHAUSTED' } });
   }
@@ -927,9 +974,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   try {
     // model pilihan user (16 model chat)
     if (isRunware) {
-      const chk = await checkChat(ctx, model, charsOf(toRunwareMessages(r)), RUNWARE_MAX_TOKENS);
+      const plainR = toRunwareMessages(r);
+      const cls = classify(r);
+      // dokumen: apa pun model yang dipilih, dikerjakan model murah khusus dokumen.
+      // langkah agen: model apa pun boleh, kecuali yang paling berat (Opus dst.) → dialihkan ke model agen.
+      if (kind === 'stream' && plainR && (cls.isDoc || cls.isVoice || (cls.isAgent && isHeavyModel(model)))) {
+        const route = cylenRoute(r);
+        const chkD = await checkChat(ctx, route.chain[0], charsOf(plainR), route.maxTokens);
+        if (!chkD.ok) return refuse(res, chkD.err);
+        return await runwareReply(res, ctx, { ...r, model: route.chain[0] }, headers, route.chain.slice(1), chkD.maxTokens, cls.isVoice);
+      }
+      const want = cls.greet ? GREET_TOKENS : cls.strongCode ? RUNWARE_BIG_TOKENS : RUNWARE_MAX_TOKENS;
+      const chk = await checkChat(ctx, model, charsOf(plainR), want);
       if (!chk.ok) return refuse(res, chk.err);
-      return await runwareReply(res, ctx, r, headers, [], chk.maxTokens);
+      return await runwareReply(res, ctx, r, headers, [], chk.maxTokens, fastChat(r));
     }
 
     if (!isImage) {
@@ -939,11 +997,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         const route = cylenRoute(r);
         const chk = await checkChat(ctx, route.chain[0], charsOf(plain), route.maxTokens);
         if (!chk.ok) return refuse(res, chk.err);
-        return await runwareReply(res, ctx, { ...r, model: route.chain[0] }, headers, route.chain.slice(1), chk.maxTokens);
+        return await runwareReply(res, ctx, { ...r, model: route.chain[0] }, headers, route.chain.slice(1), chk.maxTokens, fastChat(r));
       }
       if (!(await checkSmall(ctx))) return refuse(res, 'balance');
     }
-    const out = isImage ? await defaultImage(ctx, r) : await defaultText(ctx, r);
+    const out = isImage ? await defaultImage(ctx, r, docImgReq) : await defaultText(ctx, r);
     res.writeHead(200, headers);
     res.write(JSON.stringify(out) + '\n');
     return res.end();

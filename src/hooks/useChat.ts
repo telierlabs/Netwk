@@ -18,8 +18,9 @@ import { detectVariant } from '../services/narratorService';
 import { loadingText } from '../lib/loadingText';
 import { classifyCode, ASK_FIRST_RULE } from '../lib/codeRequest';
 import { useProfile } from './useProfile';
+import { useSubscription } from './useSubscription';
 import { normalizeLang } from '../lib/i18n';
-import { extractDocsFromText, detectDocRequest, parseDoc, DOC_FORMAT_PROMPT, docRequestHint } from '../lib/docModel';
+import { extractDocsFromText, detectDocRequest, parseDoc, DOC_FORMAT_PROMPT, ZIP_FORMAT_PROMPT, docRequestHint } from '../lib/docModel';
 import { setUserImages } from '../lib/docUserImages';
 import { docNote } from '../lib/docNoteStore';
 import { normalizeImageFence } from '../lib/searchShared';
@@ -250,7 +251,7 @@ function hideJsonCanvasWhileStreaming(text: string): string {
   return text;
 }
 
-const TAG_DOC_ANY = /\[GENERATE_(PDF|DOCS|EXCEL|PPT):/;
+const TAG_DOC_ANY = /\[GENERATE_(PDF|DOCS|EXCEL|PPT|ZIP):/;
 
 // 🤖 BARU: sembunyikan tag aksi agent [AGENT_TOOL: {...}] — yang sudah lengkap maupun yang masih setengah ditulis —
 // supaya user tidak pernah melihat teks mentahnya.
@@ -310,7 +311,7 @@ function agentFailText(tool: string, lang: string): string {
 
 function hideTagsWhileStreaming(text: string): string {
   let t = hideJsonCanvasWhileStreaming(text);
-  t = t.replace(/\[GENERATE_(IMAGE|PDF|DOCS|EXCEL|PPT|EBOOK):[\s\S]*?(\[\/GENERATE_(PDF|DOCS|EXCEL|PPT|EBOOK)\]|\]|$)/g, '');
+  t = t.replace(/\[GENERATE_(IMAGE|PDF|DOCS|EXCEL|PPT|ZIP|EBOOK):[\s\S]*?(\[\/GENERATE_(PDF|DOCS|EXCEL|PPT|ZIP|EBOOK)\]|\]|$)/g, '');
   t = hideAgentTag(t);
   return t.trim();
 }
@@ -411,15 +412,20 @@ const MEM_STOP = new Set(['yang','dan','atau','dengan','untuk','dari','ini','itu
 const memWords = (t: string) => (t.toLowerCase().match(/[a-z0-9\u00c0-\u024f]{3,}/g) || []).filter(w => !MEM_STOP.has(w));
 
 // Memori dipilih sederhana lewat kata yang sama dengan pesan (tanpa panggilan AI). Tidak nyambung = tidak dikirim sama sekali.
-async function buildMemoryContext(userText = ''): Promise<string> {
+// User jelas minta mengingat / menanyakan ingatan → baru tampilkan loading memori (bukan di tiap pesan)
+const MEM_SAVE_ASK_RE = /\b(ingetin|ingat(kan)?(?! ?(ga|gak|nggak|tidak|kah))|inget(in)? (ya|ini|bahwa|kalau)|catat(kan)?|simpan(kan)? (ini|ya|di memori|ke memori)|jangan lupa(in)?|remember (this|that)|note (this|that)|save (this|that))\b/i;
+const MEM_RECALL_RE = /\b(ingat|inget|kamu tahu|lo tau|kamu tau|tau ga|siapa (aku|gua|gue|saya)|nama (aku|gua|gue|saya)|remember|do you know)\b/i;
+
+async function buildMemoryContext(userText = '', onRead?: () => void): Promise<string> {
   if (!auth?.currentUser) return '';
   try {
+    if (MEM_RECALL_RE.test(userText)) onRead?.();
     const memoryRef = collection(db, 'users', auth.currentUser.uid, 'memory');
     const snapshot = await getDocs(query(memoryRef, orderBy('rawDate', 'desc'), limit(MAX_MEMORY)));
     const items = snapshot.docs.map(doc => String(doc.data().text || '').slice(0, MAX_MEMORY_CHARS)).filter(Boolean);
     if (items.length === 0) return '';
     const ask = new Set(memWords(userText));
-    const askAbout = /\b(ingat|inget|kamu tahu|lo tau|kamu tau|tau ga|siapa (aku|gua|gue|saya)|nama (aku|gua|gue|saya)|remember|do you know)\b/i.test(userText);
+    const askAbout = MEM_RECALL_RE.test(userText);
     const scored = items.map((text, i) => ({ text, i, score: memWords(text).filter(w => ask.has(w)).length }))
       .filter(x => x.score > 0 || askAbout)
       .sort((a, b) => b.score - a.score || a.i - b.i)
@@ -431,10 +437,10 @@ async function buildMemoryContext(userText = ''): Promise<string> {
   }
 }
 
-async function autoSaveMemory(messages: { role: string; content: string }[]): Promise<void> {
+async function autoSaveMemory(messages: { role: string; content: string }[], force = false): Promise<void> {
   if (!auth?.currentUser) return;
   const lastUser = [...messages].reverse().find(m => m.role === 'user');
-  if (!lastUser || !PERSONAL_RE.test(lastUser.content)) return;
+  if (!lastUser || (!force && !PERSONAL_RE.test(lastUser.content))) return;
   try {
     const memoryRef = collection(db, 'users', auth.currentUser.uid, 'memory');
     const snapshot = await getDocs(query(memoryRef, orderBy('rawDate', 'desc'), limit(MAX_MEMORY)));
@@ -555,6 +561,9 @@ const DEFAULT_LOADING_STATE: ChatLoadingState = {
 export function useChat(projects: Project[] = []) {
   // bahasa tampilan: dipakai untuk semua teks loading
   const { profile } = useProfile();
+  const subState = useSubscription();
+  // batas halaman / slide dokumen menurut paket (gratis 13, Lite 20, Plus 30, Pro 40)
+  const maxDocPages = ({ free: 13, lite: 20, plus: 30, pro: 40 } as Record<string, number>)[subState.isActive ? subState.plan : 'free'] || 13;
   const langRef = useRef('id');
   langRef.current = normalizeLang(profile.lang);
   const [chatSessions, setChatSessions] = useState<ChatSession[]>([
@@ -965,14 +974,14 @@ export function useChat(projects: Project[] = []) {
     const wantsDoc = !!docKindLabel || /\b(pdf|docx|word|excel|xlsx|spreadsheet|ppt|pptx|powerpoint|presentasi|slide|dokumen|makalah|proposal)\b/i.test(finalText);
     const featureRules: string[] = [];
     if (wantsImage) featureRules.push('Kalau user minta gambar: AWALI teksmu dengan [GENERATE_IMAGE: <prompt inggris detail>]');
-    if (wantsDoc) featureRules.push(DOC_FORMAT_PROMPT);
+    if (wantsDoc) featureRules.push(docKindLabel === 'file ZIP' ? ZIP_FORMAT_PROMPT : DOC_FORMAT_PROMPT);
     if (wantsEbook) featureRules.push(`Visual Ebook / Novel / Buku: AWALI teksmu dengan 2 tag ini sekaligus:
 [GENERATE_IMAGE: <gaya cover detail, bahasa inggris>]
 [GENERATE_EBOOK: Judul Buku.pdf] Bab 1... isi lengkap [/GENERATE_EBOOK]
 Tulis penjelasan singkat SETELAH tag penutup.`);
     const specialFeaturesInstruction = featureRules.length > 0 ? `\n\n[INSTRUKSI SISTEM WAJIB]:\n${featureRules.join('\n')}` : '';
 
-    let injectedContext = specialFeaturesInstruction + (docKindLabel ? docRequestHint(finalText) + '\n\n[PENTING: ini permintaan dokumen. JANGAN pakai [GENERATE_IMAGE]. Ilustrasi / foto dibuat dengan baris @img di dalam dokumen. Setelah tag penutup dokumen, WAJIB tulis 1-2 kalimat penutup.]' : '') + (loadVariant === 'code' && !docKindLabel ? '\n\n' + CODE_CARD_RULES : '') + (code.vague && !docKindLabel ? ASK_FIRST_RULE : '');
+    let injectedContext = specialFeaturesInstruction + (docKindLabel ? docRequestHint(finalText) + '\n\n[PENTING: ini permintaan dokumen. JANGAN pakai [GENERATE_IMAGE]. ' + (docKindLabel === 'file ZIP' ? 'Isi ZIP = file kode lengkap per @file.' : 'Ilustrasi / foto dibuat dengan baris @img di dalam dokumen. [BATAS HALAMAN: ' + maxDocPages + ' halaman/slide, jangan lebih; kalau user minta lebih, buat ' + maxDocPages + ' dan beri tahu singkat di kalimat penutup.]') + ' Setelah tag penutup dokumen, WAJIB tulis 1-2 kalimat penutup.]' : '') + (loadVariant === 'code' && !docKindLabel ? '\n\n' + CODE_CARD_RULES : '') + (code.vague && !docKindLabel ? ASK_FIRST_RULE : '');
     // ✅ BARU: kalau chat ini ada di dalam sebuah Project yang punya instruksi, instruksinya ikut dikirim ke AI
     // di setiap pesan (sama seperti instruksi sistem lain di atas, tidak tampil di layar & tidak tersimpan di riwayat).
     const chatProject = projects.find(p => p.id === (chatSessions.find(s => s.id === chatId) as any)?.projectId);
@@ -1168,7 +1177,14 @@ Tulis penjelasan singkat SETELAH tag penutup.`);
       });
 
       // permintaan belum jelas: memori tidak ikut dikirim, supaya AI tidak menebak dari obrolan lama
-      const memoryContextString = (code.vague || docKindLabel || wantsImage || loadVariant === 'code' || intent.kind === 'info') ? '' : await buildMemoryContext(finalText);
+      const memSaveAsk = MEM_SAVE_ASK_RE.test(finalText) && !/\b(jam|menit|besok|nanti|lusa|pukul)\b/i.test(finalText);
+      // ingatan ikut dibaca juga untuk dokumen / kode / agen, tapi hanya yang nyambung (maks 5) dan ditaruh di akhir prompt
+      let memShown = false;
+      const showMem = (k: 'memRead' | 'memSave') => { if (needsSearch) return; memShown = true; patchLoading(chatId, { isSearching: true, variant: null, searchTopic: loadingText(lang, k), searchStage: 'search' }); };
+      const memoryContextString = (code.vague || wantsImage || intent.kind === 'info') ? '' : await buildMemoryContext(finalText, () => showMem('memRead'));
+      if (memSaveAsk && !isTemporary) { showMem('memSave'); await autoSaveMemory([{ role: 'user', content: finalText }], true).catch(() => {}); }
+      if (memShown) patchLoading(chatId, { isSearching: false, variant: loadVariant, searchTopic: loadVariant ? loadingText(lang, loadVariant === 'code' && code.kind === 'write' ? 'write' : loadVariant) : '' });
+      if (memSaveAsk && chatMessages.length > 0) chatMessages[chatMessages.length - 1].content += '\n\n[User minta sesuatu diingat dan itu sudah dicatat ke memorinya. Konfirmasi dengan satu kalimat singkat di awal jawaban, sebut apa yang dicatat.]';
       
       // LOKASI DIHAPUS - tidak ada lagi navigator.geolocation
       const stream = await chatWithGeminiStream(chatMessages, needsSearch, undefined, files.images.length > 0 ? files.images : undefined, files.pdfs, effectiveChatMode, memoryContextString);

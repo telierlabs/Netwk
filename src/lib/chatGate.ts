@@ -7,6 +7,10 @@ import { auth } from './firebase';
 export const GATE_ENABLED = true;
 
 let currentTicket = '';
+// Penanda: gambar yang diminta sedang untuk DOKUMEN (jatah gambar dokumen terpisah dari gambar biasa)
+let docImgDepth = 0;
+export const isDocImgMode = () => docImgDepth > 0;
+export async function withDocImages<T>(fn: () => Promise<T>): Promise<T> { docImgDepth++; try { return await fn(); } finally { docImgDepth--; } }
 export const getTicket = () => currentTicket;
 
 export interface GateResult {

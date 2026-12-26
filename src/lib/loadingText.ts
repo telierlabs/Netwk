@@ -3,7 +3,7 @@
 // detectLang (bahasa isi pesan) masih dipakai reminderIntent untuk membalas pengingat.
 
 export type Lang = 'id' | 'en' | 'es' | 'ar' | 'zh' | 'ja' | 'ko' | 'ru' | 'hi' | 'th';
-export type LoadingKey = 'info' | 'news' | 'video' | 'fx' | 'code' | 'write' | 'image' | 'doc' | 'query' | 'tabImage' | 'tabVideo' | 'tabVoice' | 'madeWith';
+export type LoadingKey = 'info' | 'news' | 'video' | 'fx' | 'code' | 'write' | 'image' | 'doc' | 'query' | 'tabImage' | 'tabVideo' | 'tabVoice' | 'madeWith' | 'memRead' | 'memSave';
 
 const ID_WORDS = /\b(yang|gua|gue|gw|lu|lo|aku|kamu|saya|apa|gimana|bagaimana|kenapa|cari|carikan|dong|nih|ga|gak|nggak|udah|berita|harga|buat|bikin|tolong|ini|itu|dan|jam|ingetin|ingatkan)\b/gi;
 const EN_WORDS = /\b(the|is|are|what|how|why|who|where|when|please|can|you|my|me|news|price|about|make|find|search|remind|of|to|and)\b/gi;
@@ -73,8 +73,26 @@ const ROWS: Record<string, string> = {
 const KEYS: LoadingKey[] = ['info', 'news', 'video', 'fx', 'code', 'write', 'image', 'doc', 'query', 'tabImage', 'tabVideo', 'tabVoice', 'madeWith'];
 
 /** lang = bahasa tampilan (profile.lang). Bahasa yang belum ada otomatis Inggris. */
+const MEM: Record<string, [string, string]> = {
+  'id': ['Mengecek memori…', 'Menyimpan ke memori…'],
+  'en': ['Checking memory…', 'Saving to memory…'],
+  'es': ['Revisando la memoria…', 'Guardando en la memoria…'],
+  'ar': ['جارٍ فحص الذاكرة…', 'جارٍ الحفظ في الذاكرة…'],
+  'zh': ['正在查看记忆…', '正在保存到记忆…'],
+  'ja': ['メモリを確認中…', 'メモリに保存中…'],
+  'ko': ['메모리 확인 중…', '메모리에 저장 중…'],
+  'ru': ['Проверяю память…', 'Сохраняю в память…'],
+  'hi': ['मेमोरी देख रहा हूँ…', 'मेमोरी में सेव कर रहा हूँ…'],
+  'th': ['กำลังตรวจสอบความจำ…', 'กำลังบันทึกลงความจำ…'],
+  'ms': ['Menyemak memori…', 'Menyimpan ke memori…'],
+  'fr': ['Vérification de la mémoire…', 'Enregistrement en mémoire…'],
+  'de': ['Speicher wird geprüft…', 'Wird im Speicher abgelegt…'],
+  'pt': ['Verificando a memória…', 'Salvando na memória…'],
+};
+
 export function loadingText(lang: string | undefined, key: LoadingKey): string {
   const code = lang || 'id';
+  if (key === 'memRead' || key === 'memSave') { const m = MEM[code] || MEM[code.split('-')[0]] || MEM.en; return key === 'memRead' ? m[0] : m[1]; }
   const row = ROWS[code] || ROWS[code.split('-')[0]] || ROWS.en;
   return row.split('|')[KEYS.indexOf(key)];
 }

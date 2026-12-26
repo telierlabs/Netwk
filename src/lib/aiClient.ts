@@ -5,7 +5,7 @@
 // Kalau user mengisi kunci pribadinya sendiri (Pengaturan AI), kunci itu dipakai langsung ke Google seperti dulu.
 import { GoogleGenAI as RealGenAI } from '@google/genai';
 import { auth } from './firebase';
-import { getTicket } from './chatGate';
+import { getTicket, isDocImgMode } from './chatGate';
 
 export const SERVER_KEY = 'cylen-server';
 
@@ -21,7 +21,7 @@ async function post(kind: 'stream' | 'generate', req: any): Promise<Response> {
   const ticket = getTicket();
   const res = await fetch('/api/ai', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, ...(ticket ? { 'X-Cylen-Ticket': ticket } : {}) },
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, ...(ticket ? { 'X-Cylen-Ticket': ticket } : {}), ...(kind === 'generate' && isDocImgMode() ? { 'X-Cylen-Doc': '1' } : {}) },
     body,
   });
   if (!res.ok) {
