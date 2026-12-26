@@ -91,17 +91,32 @@ async function loadUsers() {
 }
 
 // Data yang berat dibaca (semua langganan, semua order, semua statistik user) → di-cache 60 detik
+// Baca SEMUA dokumen satu koleksi, per halaman 1000 (tanpa batas jumlah user; berhenti hanya di 200.000 sebagai pengaman)
+async function readAllDocs(coll: string, maxDocs = 200000) {
+  const out: any[] = [];
+  let last: any = null;
+  while (out.length < maxDocs) {
+    let q: any = db.collection(coll).orderBy('__name__').limit(1000);
+    if (last) q = q.startAfter(last);
+    const snap = await q.get();
+    out.push(...snap.docs);
+    if (snap.size < 1000) break;
+    last = snap.docs[snap.docs.length - 1];
+  }
+  return out;
+}
+
 async function loadHeavy() {
   if (heavyCache && Date.now() - heavyCache.at < 60000) return heavyCache.v;
   const [subsSnap, ordersSnap, usSnap] = await Promise.all([
     db.collection('subscriptions').get(),
     db.collection('orders').where('status', '==', 'paid').get(),
-    db.collection('userStats').limit(2000).get(),
+    readAllDocs('userStats'),
   ]);
   const v = {
     subs: subsSnap.docs.map((s) => ({ id: s.id, ...(s.data() as any) })),
     orders: ordersSnap.docs.map((o) => ({ id: o.id, ...(o.data() as any) })),
-    us: usSnap.docs.map((u) => ({ id: u.id, ...(u.data() as any) })),
+    us: usSnap.map((u: any) => ({ id: u.id, ...(u.data() as any) })),
   };
   heavyCache = { at: Date.now(), v };
   return v;
@@ -350,7 +365,7 @@ async function buildData() {
     arppu: nPayers > 0 ? revAll / nPayers : null, arpu: total > 0 ? revAll / total : null,
     netPerPayer: nPayers > 0 ? (revAll - feeAll) / nPayers : null,
     profitPerPayer: nPayers > 0 ? (revAll - feeAll - payerAiIdr) / nPayers : null,
-    usersTruncated: heavy.us.length >= 2000,
+    usersTruncated: heavy.us.length >= 200000,
   };
 
   // ── per paket ──
@@ -462,12 +477,12 @@ async function verify() {
     if (i === MAX_PAGES - 1) truncated = true;
   }
 
-  const [allDoc, allT, us] = await Promise.all([db.doc('stats/_all').get(), db.doc('statsTest/_all').get(), db.collection('userStats').limit(2000).get()]);
+  const [allDoc, allT, us] = await Promise.all([db.doc('stats/_all').get(), db.doc('statsTest/_all').get(), readAllDocs('userStats')]);
   const cntProd = num((allDoc.data() as any)?.cost);
   const cntTest = num((allT.data() as any)?.cost);
   const mism: { uid: string; ledger: number; counter: number; kind: string }[] = [];
   const usMap: Record<string, any> = {};
-  us.docs.forEach((d) => { usMap[d.id] = d.data(); });
+  us.forEach((d: any) => { usMap[d.id] = d.data(); });
   const uids = new Set<string>([...Object.keys(byUser), ...Object.keys(usMap)]);
   for (const uid of uids) {
     const l = byUser[uid] || { prod: 0, test: 0 };

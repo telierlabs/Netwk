@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { X, MessageSquare, Library, Brain, Check, FileText } from 'lucide-react';
-import { doc, getDoc } from 'firebase/firestore';
+import { doc, getDoc, getDocs, collection, setDoc, increment } from 'firebase/firestore';
 import { db, auth } from '../lib/firebase';
 import { cn } from '../lib/utils';
 import { usePageText } from '../lib/i18n';
@@ -61,7 +61,17 @@ export const StoragePage: React.FC<StoragePageProps> = ({ onBack, onUpgradeClick
   useEffect(() => {
     const uid = auth?.currentUser?.uid;
     if (!uid) return;
-    getDoc(doc(db, 'users', uid, 'chats', 'docimgidx')).then(s => setDocBytes(Math.max(0, Number((s.data() as any)?.bytes) || 0))).catch(() => { /* gagal baca: tampil 0 */ });
+    (async () => {
+      const idx = doc(db, 'users', uid, 'chats', 'docimgidx');
+      const s = await getDoc(idx);
+      if (s.exists()) { setDocBytes(Math.max(0, Number((s.data() as any)?.bytes) || 0)); return; }
+      // sekali saja: hitung foto & gambar dokumen yang sudah tersimpan sebelum pencatatan ada, lalu catat totalnya
+      const all = await getDocs(collection(db, 'users', uid, 'chats', 'docimg', 'files'));
+      let bytes = 0, count = 0;
+      all.forEach(d => { const x: any = d.data(); bytes += String(x?.data || '').length; if (Number(x?.i) === 0) count++; });
+      await setDoc(idx, { bytes: increment(bytes), count: increment(count) }, { merge: true }).catch(() => { /* gagal catat: tampil saja */ });
+      setDocBytes(bytes);
+    })().catch(() => { /* gagal baca: tampil 0 */ });
   }, []);
 
   const planId = sub.isActive && PLAN_LIMITS.some(p => p.id === sub.plan) ? sub.plan : 'free';

@@ -87,7 +87,7 @@ const TIERS: {
       { icon: SlidersHorizontal, k: 'f13' },
       { icon: Library, k: 'f14' },
     ],
-    weekly: 10000, // ⚠️ HARGA TES. Harga asli 169000, balikin sebelum launching! (samakan dengan api/checkout.ts)
+    weekly: 169000,
     monthly: 725000,
   },
   {

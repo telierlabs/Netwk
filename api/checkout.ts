@@ -14,7 +14,7 @@ const db = getFirestore();
 
 // ⚠️ HARGA TES. true = Lite mingguan jadi Rp10.000 (langganan aktif cuma 1 jam, lihat TEST_HOUR_AMOUNT di api/doku-notify.ts).
 //    WAJIB false sebelum launching!
-const HARGA_TES = true;
+const HARGA_TES = false;
 const TEST_AMOUNT = 10000;
 
 // Harga normal (rupiah). Bulanan = tarif mingguan x 30 hari, tanpa diskon.
