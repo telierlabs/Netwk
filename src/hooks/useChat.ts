@@ -558,6 +558,24 @@ const DEFAULT_LOADING_STATE: ChatLoadingState = {
 };
 
 // `projects` = daftar Project user (dari useProjects). Dipakai buat menyisipkan instruksi project ke chat yang ada di dalamnya.
+// Cadangan: minta server membaca riwayat chat (kalau pembacaan langsung dari HP gagal atau kosong). Hanya baca.
+async function loadChatsViaServer(): Promise<ChatSession[] | null> {
+  try {
+    const tok = await auth?.currentUser?.getIdToken();
+    if (!tok) return null;
+    const out: ChatSession[] = [];
+    let offset: number | null = 0;
+    for (let guard = 0; offset !== null && guard < 30; guard++) {
+      const r = await fetch('/api/ai', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok}` }, body: JSON.stringify({ kind: 'loadchats', offset }) });
+      if (!r.ok) return out.length ? out : null;
+      const j: any = await r.json();
+      (j.chats || []).forEach((c: ChatSession) => out.push(c));
+      offset = typeof j.next === 'number' ? j.next : null;
+    }
+    return out;
+  } catch { return null; }
+}
+
 export function useChat(projects: Project[] = []) {
   // bahasa tampilan: dipakai untuk semua teks loading
   const { profile } = useProfile();
@@ -622,6 +640,7 @@ export function useChat(projects: Project[] = []) {
         // Kalau koneksi ke server Firestore belum nyambung, getDocs diam-diam memberi isi CACHE HP (sering kosong) tanpa error.
         // Itu penyebab riwayat tampak kosong. Tandai, jangan hapus apa pun dari data setengah ini, dan coba ulang sampai dapat data server.
         const fromCache = !!snapshot.metadata?.fromCache;
+        let gotServer = false;
         const loaded: ChatSession[] = [];
         snapshot.forEach(doc => { loaded.push(doc.data() as ChatSession); });
 
@@ -632,18 +651,34 @@ export function useChat(projects: Project[] = []) {
         if (!fromCache) empties.forEach(s => { deleteDoc(doc(db, 'users', uid, 'chats', s.id)).catch(() => {}); });
         const kept = loaded.filter(s => !empties.includes(s));
 
+        // Cadangan lewat server kalau bacaan langsung kosong / hanya dari cache HP
+        if ((fromCache || kept.length === 0) && isMounted) {
+          const viaServer = await loadChatsViaServer();
+          if (viaServer && viaServer.length > 0) {
+            kept.length = 0;
+            viaServer.forEach(c => kept.push(c));
+            gotServer = true;
+          }
+        }
         if (kept.length > 0 && isMounted) {
           kept.sort((a, b) => Number(b.id) - Number(a.id));
           // hanya mengganti chat kosong awal (bukan chat yang sedang dipakai user saat percobaan ulang)
           setChatSessions(prev => (prev.length === 1 && prev[0].id === 'initial' && !(prev[0].messages && prev[0].messages.length)) ? kept : prev);
           setActiveChatId(prev => (prev === 'initial' ? kept[0].id : prev));
         }
-        if (fromCache && isMounted) {
+        if (fromCache && !gotServer && isMounted) {
           const wait = [1500, 3000, 6000, 12000, 25000, 45000][attempt];
           if (wait) retryTimer = setTimeout(() => { if (isMounted) fetchChats(attempt + 1); }, wait);
         }
       } catch (e) {
         console.error("Error load chats from Firestore:", e);
+        const viaServer = await loadChatsViaServer();
+        if (viaServer && viaServer.length > 0 && isMounted) {
+          viaServer.sort((a, b) => Number(b.id) - Number(a.id));
+          setChatSessions(prev => (prev.length === 1 && prev[0].id === 'initial' && !(prev[0].messages && prev[0].messages.length)) ? viaServer : prev);
+          setActiveChatId(prev => (prev === 'initial' ? viaServer[0].id : prev));
+          return;
+        }
         // Gagal baca (gangguan jaringan / Firestore sesaat): jangan dibiarkan kosong, coba lagi otomatis (2, 5, 12, 30 detik)
         const wait = [2000, 5000, 12000, 30000][attempt];
         if (wait && isMounted) retryTimer = setTimeout(() => { if (isMounted) fetchChats(attempt + 1); }, wait);

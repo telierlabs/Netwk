@@ -971,6 +971,27 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = {}; } }
   const kind = body?.kind;
 
+  // ── MUAT RIWAYAT CHAT lewat server (cadangan kalau pembacaan langsung dari HP gagal / kosong). Hanya BACA, tidak mengubah apa pun. ──
+  if (kind === 'loadchats') {
+    try {
+      const snap = await db.collection(`users/${uid}/chats`).get();
+      const all: any[] = [];
+      snap.forEach(d => { const v: any = d.data(); if (v && Array.isArray(v.messages) && v.messages.length > 0 && v.id) all.push(v); });
+      all.sort((a, b) => Number(b.id) - Number(a.id));
+      let off = Math.max(0, Number(body?.offset) || 0), size = 0, i = off;
+      const out: any[] = [];
+      while (i < all.length) {
+        const len = JSON.stringify(all[i]).length;
+        if (out.length > 0 && size + len > 3_600_000) break;
+        out.push(all[i]); size += len; i++;
+        if (size > 3_600_000) break;
+      }
+      return res.status(200).json({ chats: out, next: i < all.length ? i : null, total: all.length });
+    } catch (e: any) {
+      return res.status(500).json({ error: { code: 500, message: 'loadchats', status: 'ERR' } });
+    }
+  }
+
   // ── BERITA ──
   if (kind === 'news') {
     if (!(await useLite(uid))) return res.status(429).json({ error: { code: 429, message: 'limit', status: 'ERR' } });
