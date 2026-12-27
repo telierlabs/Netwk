@@ -6,6 +6,7 @@ import { db, auth } from '../lib/firebase';
 import { collection, doc, setDoc, updateDoc, deleteDoc, onSnapshot, arrayUnion, getDoc, query, where, arrayRemove } from 'firebase/firestore';
 import { onAuthStateChanged } from 'firebase/auth';
 import { useProfile } from './useProfile';
+import { useSubscription } from './useSubscription';
 import { getClearedAt } from './useGroupPrefs';
 import { fetchRealtimeNews } from '../services/newsService';
 import { parseChartBlocks, hideChartWhileStreaming } from '../lib/chartBlocks';
@@ -88,6 +89,9 @@ export function useGroupChat() {
 
   // ── BARU: nama diambil dari profil terbaru (bukan localStorage yang basi) ──
   const { profile } = useProfile();
+  const subState = useSubscription();
+  const deepSearch = subState.isActive && (subState.plan === 'plus' || subState.plan === 'pro');   // riset mendalam hanya Plus & Pro
+  const srcN = deepSearch ? 10 : 6;
   const profileRef = useRef(profile);
   useEffect(() => { profileRef.current = profile; }, [profile]);
   const getMyName = (fallback: string) =>
@@ -598,9 +602,10 @@ export function useGroupChat() {
       const hasFiles = hasImages || hasPdfs;
       const agentConnected = hasFiles ? {} : await agentConnectedCached();
       const agentOn = Object.values(agentConnected).some(Boolean);
-      const intents: Intent[] = hasFiles
+      const intents0: Intent[] = hasFiles
         ? tasks.map(() => ({ ...CHAT_INTENT }))
         : await Promise.all(tasks.map(t => detectDocRequest(multi ? t.task : plain) ? Promise.resolve({ ...CHAT_INTENT, search: true }) : codeOf(multi ? t.task : plain).vague ? Promise.resolve({ ...CHAT_INTENT }) : (missingApp(multi ? t.task : plain, agentConnected) || (agentOn && looksLikeAgentRequest(multi ? t.task : plain))) ? Promise.resolve({ ...CHAT_INTENT }) : analyzeIntent(multi ? t.task : plain, recentContext)));
+      const intents: Intent[] = deepSearch ? intents0 : intents0.map(x => ({ ...x, deep: false, queries: x.queries.slice(0, 2) }));
       const researchIdx = Math.max(0, intents.findIndex(x => x.kind === 'info'));
       const intent: Intent = intents[researchIdx];
       const researchAi = tasks[researchIdx].ai.id;
@@ -685,11 +690,11 @@ export function useGroupChat() {
           if (pool.length > 0) {
             newsPool = pool;
             newsContext += newsPoolContext(pool);
-            manualSources = [...manualSources, ...pool.slice(0, 10).map(a => ({ title: a.title, url: a.url, srcType: 'web' }))];
+            manualSources = [...manualSources, ...pool.slice(0, srcN).map(a => ({ title: a.title, url: a.url, srcType: 'web' }))];
             isGNewsSuccess = true;
             groupSearch.patch({ sources: manualSources.map(x => ({ title: x.title, url: x.url })) });
             groupSearch.bump('read');
-            runNarrate(pool.slice(0, 8).map(a => a.title));
+            runNarrate(pool.slice(0, Math.min(8, srcN)).map(a => a.title));
           }
         } catch (e) { console.error(e); }
       }

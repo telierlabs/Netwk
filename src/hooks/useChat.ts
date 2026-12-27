@@ -581,6 +581,8 @@ export function useChat(projects: Project[] = []) {
   const { profile } = useProfile();
   const subState = useSubscription();
   // batas halaman / slide dokumen menurut paket (gratis 13, Lite 20, Plus 30, Pro 40)
+  const deepSearch = subState.isActive && (subState.plan === 'plus' || subState.plan === 'pro');
+  const srcN = deepSearch ? 10 : 6;   // jumlah sumber yang ditampilkan: dasar 6, mendalam 10
   const maxDocPages = ({ free: 13, lite: 20, plus: 30, pro: 40 } as Record<string, number>)[subState.isActive ? subState.plan : 'free'] || 13;
   const langRef = useRef('id');
   langRef.current = normalizeLang(profile.lang);
@@ -1055,7 +1057,9 @@ Tulis penjelasan singkat SETELAH tag penutup.`);
     const agentOn = Object.values(agentConnected).some(Boolean);
     const appMissing = (hasAttachments || docKindLabel) ? null : missingApp(finalText, agentConnected);
     // potongan kode yang ditempel (bukan laporan error) langsung dianggap chat, tanpa panggilan pengklasifikasi
-    const intent: Intent = (hasAttachments || (code.vague && !docKindLabel) || (loadVariant === 'code' && !codeBugAsk && finalText.includes('```'))) ? { ...CHAT_INTENT } : (docKindLabel || codeBugAsk) ? { ...CHAT_INTENT, search: true } : (appMissing || (agentOn && looksLikeAgentRequest(finalText))) ? { ...CHAT_INTENT } : await analyzeIntent(finalText, recentContext);
+    const intent0: Intent = (hasAttachments || (code.vague && !docKindLabel) || (loadVariant === 'code' && !codeBugAsk && finalText.includes('```'))) ? { ...CHAT_INTENT } : (docKindLabel || codeBugAsk) ? { ...CHAT_INTENT, search: true } : (appMissing || (agentOn && looksLikeAgentRequest(finalText))) ? { ...CHAT_INTENT } : await analyzeIntent(finalText, recentContext);
+    // Pencarian dasar (gratis & Lite): maksimal 2 kata kunci, tanpa mode bedah mendalam. Riset mendalam hanya Plus & Pro.
+    const intent: Intent = deepSearch ? intent0 : { ...intent0, deep: false, queries: intent0.queries.slice(0, 2) };
 
     // chat santai: cuma helix, tanpa teks. Teks hanya untuk pencarian / info.
     const topicLabel = loadingText(lang, intent.fx ? 'fx' : intent.video ? 'video' : intent.news ? 'news' : 'info');
@@ -1150,12 +1154,12 @@ Tulis penjelasan singkat SETELAH tag penutup.`);
         if (pool.length > 0) {
           newsPool = pool;
           injectedContext += newsPoolContext(pool);
-          manualSources = [...manualSources, ...pool.slice(0, 10).map(a => ({ title: a.title, url: a.url, srcType: 'web' }))];
+          manualSources = [...manualSources, ...pool.slice(0, srcN).map(a => ({ title: a.title, url: a.url, srcType: 'web' }))];
           isGNewsSuccess = true;
           // 🔧 sumber berita sudah diketahui di awal → langsung kirim ke UI loading pencarian
           patchLoading(chatId, { sources: [...manualSources], webCount: manualSources.length });
           bumpStage(chatId, 'read');
-          runNarrate(pool.slice(0, 8).map(a => a.title));
+          runNarrate(pool.slice(0, Math.min(8, srcN)).map(a => a.title));
         }
       } catch (e) { console.error(e); }
     }
