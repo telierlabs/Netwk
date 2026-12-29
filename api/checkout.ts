@@ -5,7 +5,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import crypto from 'crypto';
 import { initializeApp, cert, getApps } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
-import { getFirestore, FieldValue } from 'firebase-admin/firestore';
+import { getFirestore, FieldValue, Timestamp } from 'firebase-admin/firestore';
 
 if (!getApps().length) {
   initializeApp({ credential: cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT || '{}')) });
@@ -43,6 +43,62 @@ async function hasPaidMonthly(uid: string): Promise<boolean> {
   return !q.empty;
 }
 
+
+// ── CEK CADANGAN: tanya langsung ke DOKU apakah pesanan yang masih "pending" sudah lunas ──
+// Dipakai saat user kembali dari halaman bayar / membuka aplikasi, jadi paket aktif walau notifikasi DOKU telat atau tidak sampai.
+const TEST_HOUR_AMOUNT = 10000; // sama dengan TEST_AMOUNT: bayar Rp10.000 = langganan tes 1 jam
+
+async function dokuStatus(invoice: string): Promise<{ ok: boolean; amount: number }> {
+  const clientId = process.env.DOKU_CLIENT_ID || '', secret = process.env.DOKU_SECRET_KEY || '', baseUrl = process.env.DOKU_BASE_URL || '';
+  if (!clientId || !secret || !baseUrl) return { ok: false, amount: 0 };
+  const target = `/orders/v1/status/${invoice}`;
+  const requestId = crypto.randomUUID();
+  const timestamp = new Date().toISOString().slice(0, 19) + 'Z';
+  const toSign = `Client-Id:${clientId}\nRequest-Id:${requestId}\nRequest-Timestamp:${timestamp}\nRequest-Target:${target}`;
+  const signature = 'HMACSHA256=' + crypto.createHmac('sha256', secret).update(toSign).digest('base64');
+  const r = await fetch(baseUrl + target, { method: 'GET', headers: { 'Client-Id': clientId, 'Request-Id': requestId, 'Request-Timestamp': timestamp, Signature: signature } });
+  if (!r.ok) { console.error('cek status http', invoice, r.status); return { ok: false, amount: 0 }; }
+  const d: any = await r.json();
+  const st = String(d?.transaction?.status || d?.status || '').toUpperCase();
+  if (st !== 'SUCCESS') console.log('cek status', invoice, st || JSON.stringify(d).slice(0, 300));
+  return { ok: st === 'SUCCESS', amount: Number(d?.order?.amount ?? d?.amount) };
+}
+
+async function activateIfPaid(uid: string): Promise<{ activated: boolean; pending: number }> {
+  const snap = await db.collection('orders').where('uid', '==', uid).where('status', '==', 'pending').get();
+  const since = Date.now() - 72 * 3600 * 1000;   // 3 hari ke belakang (supaya pesanan yang sudah dibayar tapi belum aktif tetap bisa dipulihkan)
+  const mine = snap.docs.filter(d => { const t: any = d.get('createdAt'); return t?.toMillis ? t.toMillis() > since : false; })
+    .sort((a, b) => (b.get('createdAt').toMillis() - a.get('createdAt').toMillis())).slice(0, 5);
+  let activated = false;
+  for (const o of mine) {
+    try {
+      const st = await dokuStatus(o.id);
+      if (!st.ok || st.amount !== Number(o.get('amount'))) continue;
+      const ref = db.doc(`orders/${o.id}`);
+      const won = await db.runTransaction(async tx => {                       // hanya satu jalur (notifikasi ATAU cek ini) yang boleh mengaktifkan
+        const cur = await tx.get(ref);
+        if (!cur.exists || cur.get('status') === 'paid') return false;
+        tx.update(ref, { status: 'paid', paidAt: Timestamp.now(), via: 'cek-status' });
+        return true;
+      });
+      if (!won) continue;
+      const { planId, period } = o.data() as any;
+      const paid = Number(o.get('amount'));
+      const days = period === 'weekly' ? 7 : 30;
+      const durationMs = paid === TEST_HOUR_AMOUNT ? 3600 * 1000 : days * 86400000;
+      await db.doc(`subscriptions/${uid}`).set({
+        planId, period, active: true, startedAt: Timestamp.now(), test: paid === TEST_HOUR_AMOUNT,
+        expiresAt: Timestamp.fromMillis(Date.now() + durationMs),
+      }, { merge: true });
+      let fee = 4000;
+      try { const cfg: any = (await db.doc('adminCfg/settings').get()).data(); if (Number(cfg?.dokuFee) >= 0 && cfg?.dokuFee !== undefined) fee = Number(cfg.dokuFee); } catch { /* pakai bawaan */ }
+      await ref.update({ fee, feeSource: 'pengaturan-dasbor', test: paid === TEST_HOUR_AMOUNT });
+      activated = true;
+    } catch (e) { console.error('cek status gagal', o.id, e); }
+  }
+  return { activated, pending: mine.length };
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'method-not-allowed' });
 
@@ -55,6 +111,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     // 2) Baca body
     let body: any = req.body;
     if (typeof body === 'string') body = JSON.parse(body);
+    // 2-). Cek cadangan: pesanan pending user ini sudah lunas di DOKU? kalau ya aktifkan paketnya
+    if (body?.action === 'verify') {
+      const r = await activateIfPaid(user.uid);
+      return res.status(200).json(r);
+    }
     const firstMonth = !(await hasPaidMonthly(user.uid));
 
     // 2a) Minta daftar harga (untuk tampilan)

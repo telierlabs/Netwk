@@ -630,6 +630,26 @@ export default function App() {
     } catch { /* abaikan */ }
   }, []);
 
+  // 1b) Cek cadangan: tanya server apakah pembayaran sudah lunas di DOKU lalu aktifkan paketnya.
+  //     Jalan sekali tiap aplikasi dibuka (kalau ada pesanan pending) dan berulang beberapa kali saat baru kembali dari halaman bayar.
+  useEffect(() => {
+    let stop = false;
+    const unsub = auth?.onAuthStateChanged(async (u: any) => {
+      if (!u) return;
+      const tries = paymentReturnRef.current ? 10 : 1;
+      for (let i = 0; i < tries && !stop; i++) {
+        try {
+          const tok = await u.getIdToken();
+          const r = await fetch('/api/checkout', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok}` }, body: JSON.stringify({ action: 'verify' }) });
+          const j: any = r.ok ? await r.json() : null;
+          if (j && (j.activated || j.pending === 0)) break;
+        } catch { /* abaikan, coba lagi */ }
+        if (i < tries - 1) await new Promise(res => setTimeout(res, 3000));
+      }
+    });
+    return () => { stop = true; try { unsub && unsub(); } catch { /* abaikan */ } };
+  }, []);
+
   // 2) Pantau status langganan. Toast muncul kalau paket BARU jadi aktif / diperpanjang selagi app terbuka
   //    (yaitu setelah server menerima konfirmasi bayar dari DOKU), atau saat kembali dari halaman bayar.
   //    Saat app baru dibuka / baru login, TIDAK ada toast (yang pertama dimuat cuma dicatat).
