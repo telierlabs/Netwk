@@ -2,10 +2,13 @@
 // COPY CARD — src/components/chat/components/renderers/CopyCard.tsx
 // Styled card with one-tap copy button
 // ─────────────────────────────────────────────
+import { usePageText } from '../../../../lib/i18n';
+import { BUBBLE_NS, BUBBLE_TEXT } from '../../../../lib/bubbleText';
 import React, { memo, useState } from 'react';
 import { Copy, Check } from 'lucide-react';
 
 export const CopyCard = memo(({ content }: { content: string }) => {
+  const bx = usePageText(BUBBLE_NS, BUBBLE_TEXT);
   const [copied, setCopied] = useState(false);
 
   return (
@@ -27,7 +30,7 @@ export const CopyCard = memo(({ content }: { content: string }) => {
         }}
       >
         {copied ? <Check size={12} /> : <Copy size={12} />}
-        {copied ? 'Tersalin!' : 'Salin'}
+        {copied ? bx.copied : bx.copy}
       </button>
       <div style={{
         fontSize: 15, lineHeight: 1.72, color: 'var(--text,#141414)',

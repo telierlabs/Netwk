@@ -48,7 +48,7 @@ export const Footer: React.FC<{ onNavigate?: (page: any) => void }> = ({ onNavig
             <h4 style={{ color: '#fff', fontSize: '14px', fontWeight: 600, marginBottom: '20px' }}>Products</h4>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', fontSize: '13px' }}>
               {navLink('chat', 'Cylen Chat')}
-              {navLink('build', 'Cylen Build')}
+              {navLink('build', 'Cylen Build (Coming soon)')}
               {navLink('imagine', 'Cylen Imagine')}
               {navLink('voice', 'Cylen Voice')}
             </div>

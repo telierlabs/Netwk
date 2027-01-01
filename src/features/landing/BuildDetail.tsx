@@ -68,11 +68,14 @@ export const BuildDetail: React.FC<{ onBack: () => void, onLogin: () => void, on
         <div style={{ textAlign: 'center', marginBottom: '100px' }}>
           <div style={{ fontSize: '13px', color: '#f39c12', marginBottom: '24px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', background: 'rgba(243, 156, 18, 0.1)', width: 'fit-content', margin: '0 auto 24px', padding: '6px 12px', borderRadius: '100px', border: '1px solid rgba(243, 156, 18, 0.2)' }}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>
-            Cylen Build
+            Cylen Build &middot; Coming soon
           </div>
           <h1 style={{ fontSize: 'clamp(36px, 6vw, 56px)', fontWeight: 500, letterSpacing: '-1px', lineHeight: 1.1, marginBottom: '24px' }}>
             Bring Cylen into<br />your workflow.
           </h1>
+          <div style={{ maxWidth: '500px', margin: '0 auto 28px', padding: '14px 18px', borderRadius: '14px', background: 'rgba(243,156,18,0.08)', border: '1px solid rgba(243,156,18,0.25)', color: '#f0b45c', fontSize: '14px', lineHeight: 1.6, textAlign: 'left' }}>
+            <strong style={{ color: '#f39c12' }}>Coming soon.</strong> Cylen Build runs on your computer and is not available yet. Today you can already write, debug and explain code in Cylen Chat.
+          </div>
           <p style={{ fontSize: '18px', color: '#888', lineHeight: 1.5, marginBottom: '40px', maxWidth: '500px', margin: '0 auto 40px' }}>
             A powerful AI coding assistant designed for complex architectural planning and rapid development.
           </p>
@@ -262,7 +265,7 @@ export const BuildDetail: React.FC<{ onBack: () => void, onLogin: () => void, on
             <div style={{ background: '#0a0a0a', padding: '32px', borderRadius: '24px', border: '1px solid rgba(255,255,255,0.05)' }}>
               <div style={{ fontSize: '12px', color: '#555', marginBottom: '12px' }}>01</div>
               <div style={{ fontSize: '20px', color: '#fff', fontWeight: 500, marginBottom: '8px' }}>Open Cylen</div>
-              <div style={{ fontSize: '14px', color: '#888' }}>Go to cylen.teliernews.com on your web browser.</div>
+              <div style={{ fontSize: '14px', color: '#888' }}>Go to cylenai.com in your web browser.</div>
             </div>
             
             <div style={{ background: '#0a0a0a', padding: '32px', borderRadius: '24px', border: '1px solid rgba(255,255,255,0.05)' }}>

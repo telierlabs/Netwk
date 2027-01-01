@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { useProfile } from '../hooks/useProfile';
-import { LOCALES } from './locales';
+import { setAgentRows } from './agentText';
 import { applyRtlStyles } from './rtlStyles';
 
 // ─────────────────────────────────────────────
@@ -14,6 +14,81 @@ import { applyRtlStyles } from './rtlStyles';
 // ─────────────────────────────────────────────
 
 export type Lang = string;
+
+// ─────────────────────────────────────────────
+// MUAT BAHASA SESUAI KEBUTUHAN: tiap bahasa = satu berkas kecil (src/lib/loc/<kode>.ts).
+// id & en ada di kode. Bahasa lain dimuat sekali, lalu disimpan; aplikasi cuma mengunduh bahasa yang dipakai.
+// ─────────────────────────────────────────────
+const LOADERS: Record<string, () => Promise<{ default: { L: Record<string, any>; A: string[] } }>> = {
+  ms: () => import('./loc/ms'), jv: () => import('./loc/jv'), su: () => import('./loc/su'), fil: () => import('./loc/fil'),
+  vi: () => import('./loc/vi'), th: () => import('./loc/th'), 'zh-CN': () => import('./loc/zh-CN'), 'zh-TW': () => import('./loc/zh-TW'),
+  ja: () => import('./loc/ja'), ko: () => import('./loc/ko'), hi: () => import('./loc/hi'), bn: () => import('./loc/bn'),
+  ta: () => import('./loc/ta'), te: () => import('./loc/te'), mr: () => import('./loc/mr'), ur: () => import('./loc/ur'),
+  ar: () => import('./loc/ar'), fa: () => import('./loc/fa'), he: () => import('./loc/he'), tr: () => import('./loc/tr'),
+  es: () => import('./loc/es'), pt: () => import('./loc/pt'), fr: () => import('./loc/fr'), de: () => import('./loc/de'),
+  it: () => import('./loc/it'), nl: () => import('./loc/nl'), ca: () => import('./loc/ca'), sv: () => import('./loc/sv'),
+  no: () => import('./loc/no'), da: () => import('./loc/da'), fi: () => import('./loc/fi'), pl: () => import('./loc/pl'),
+  ru: () => import('./loc/ru'), uk: () => import('./loc/uk'),
+};
+const LOCALES: Record<string, Record<string, any>> = {};
+const pending: Record<string, Promise<void>> = {};
+const listeners = new Set<() => void>();
+let loadedCount = 0;
+const subscribeLocales = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
+const getLoadedCount = () => loadedCount;
+
+/** Muat berkas bahasa (kalau belum). Aman dipanggil berkali-kali. */
+export function ensureLocale(lang: string): Promise<void> {
+  if (LOCALES[lang] || !LOADERS[lang]) return Promise.resolve();
+  if (!pending[lang]) {
+    pending[lang] = LOADERS[lang]()
+      .then(m => {
+        LOCALES[lang] = m.default.L;
+        setAgentRows(lang, m.default.A);
+        loadedCount++;
+        listeners.forEach(f => f());
+      })
+      .catch(() => { delete pending[lang]; }); // gagal muat (offline) → coba lagi nanti, sementara tampil Inggris
+  }
+  return pending[lang];
+}
+
+const LANG_HINT = 'cylen_lang_hint';
+/** Dipanggil sebelum aplikasi digambar: muat bahasa terakhir yang dipakai, supaya tidak ada kedip bahasa Inggris. */
+export function preloadSavedLocale(timeoutMs = 1500): Promise<void> {
+  let lang = '';
+  try {
+    lang = localStorage.getItem(LANG_HINT) || '';
+    if (!lang) {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i) || '';
+        if (/^cylen_profile_(?!avatar_)/.test(k)) { lang = JSON.parse(localStorage.getItem(k) || '{}').lang || ''; if (lang) break; }
+      }
+    }
+  } catch { /* abaikan */ }
+  if (!lang || lang === 'id' || lang === 'en' || !LOADERS[lang]) return Promise.resolve();
+  return Promise.race([ensureLocale(lang), new Promise<void>(r => setTimeout(r, timeoutMs))]);
+}
+
+let lastRemembered = '';
+function rememberLang(lang: string) {
+  if (lang === lastRemembered) return;
+  lastRemembered = lang;
+  try {
+    if (lang !== 'id' && lang !== 'en') localStorage.setItem(LANG_HINT, lang);
+    else localStorage.removeItem(LANG_HINT);
+  } catch { /* abaikan */ }
+}
+
+/** Hook kecil: render ulang komponen begitu berkas bahasa selesai dimuat. */
+function useLocaleReady(lang: string) {
+  useSyncExternalStore(subscribeLocales, getLoadedCount, getLoadedCount);
+  useEffect(() => {
+    void ensureLocale(lang);
+    rememberLang(lang);
+  }, [lang]);
+}
+
 
 const id = {
   // Profil
@@ -146,12 +221,15 @@ export function translate(lang: Lang, key: TKey, vars?: Record<string, string | 
 export function useT() {
   const { profile } = useProfile();
   const lang = normalizeLang(profile.lang);
+  useLocaleReady(lang);
+  const ready = !!LOCALES[lang];
   useEffect(() => {
     if (typeof document !== 'undefined') applyRtlStyles(RTL.has(lang.split('-')[0]));
   }, [lang]);
   const t = useCallback(
     (key: TKey, vars?: Record<string, string | number>) => translate(lang, key, vars),
-    [lang]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [lang, ready]
   );
   return { t, lang };
 }
@@ -186,6 +264,8 @@ export function usePageText<T extends Record<string, any>>(ns: string, texts: Re
   const { profile } = useProfile();
   const lang = normalizeLang(profile.lang);
   const src = (texts.en ?? texts.id) as T;
+  useLocaleReady(lang);
+  const ready = !!LOCALES[lang];
   // arah tulisan (RTL untuk ar/he/fa/ur) ikut diatur juga di sini, supaya komponen yang selalu tampil (Header/Sidebar) ikut membalik
   useEffect(() => {
     if (typeof document !== 'undefined') applyRtlStyles(RTL.has(lang.split('-')[0]));
@@ -196,5 +276,5 @@ export function usePageText<T extends Record<string, any>>(ns: string, texts: Re
     const loc = LOCALES[lang]?.[ns];
     return loc ? (rebuild(src, flatten(loc)) as T) : src;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lang, ns, src]);
+  }, [lang, ns, src, ready]);
 }

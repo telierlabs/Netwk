@@ -1,4 +1,7 @@
 import React, { useEffect, useState, useRef } from 'react';
+import { agentT } from '../../lib/agentText';
+import { speechLang } from '../../lib/speechLang';
+import { getLanguage } from '../../lib/languages';
 import {
   Camera, CameraOff, Volume2, VolumeX, Mic, MicOff, Settings, X, Code, Map as MapIcon,
   RefreshCw, ArrowLeft, Check, ChevronRight, Plus, FileText, Image as ImageIcon,
@@ -328,8 +331,8 @@ const readAsDataUrl = (file: File) =>
 
 export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({ onClose }) => {
   const { profile, updateProfile } = useProfile();
-  const uiLang: 'id' | 'en' = profile.lang === 'en' ? 'en' : 'id';
-  const langCode = uiLang === 'en' ? 'en-US' : 'id-ID';
+  const uiLang: 'id' | 'en' = profile.lang && profile.lang !== 'id' ? 'en' : 'id';
+  const langCode = speechLang(profile.lang);
   const T = usePageText('voice', STR);
 
   // ── STATE ──
@@ -680,7 +683,7 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({ onClose }) => {
     if (!gate.ok) {
       if (isClosingRef.current) return;
       const limitMsg = gate.reason === 'limit'
-        ? (uiLang === 'en' ? 'Daily limit reached. Upgrade or try again tomorrow.' : 'Batas harian sudah habis. Upgrade atau coba lagi besok ya.')
+        ? (profile.lang && profile.lang !== 'id' ? agentT(profile.lang, 'Daily limit reached. Upgrade or try again tomorrow.') : 'Batas harian sudah habis. Upgrade atau coba lagi besok ya.')
         : T.errBusy;
       if (inChat) addTurn('assistant', limitMsg);
       speakText(limitMsg);
@@ -692,7 +695,8 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({ onClose }) => {
     const images = attImages.length ? attImages : frame ? [frame] : [];
 
     try {
-      const langName = langRef.current === 'en-US' ? 'Inggris' : 'Indonesia';
+      const chosen = profile.lang || 'id';
+      const langName = chosen === 'id' ? 'Indonesia' : chosen === 'en' ? 'Inggris' : getLanguage(chosen).english;
       const styleLine = STYLE_HINT[uiLang][settingsRef.current.preset];
       const camNote = frame
         ? `\n\nKamera user sedang aktif. Gambar terlampir adalah apa yang dilihat kamera SAAT INI. Kalau pertanyaan user berkaitan dengan apa yang terlihat, jawab berdasarkan gambar itu dengan [STAGE: CHAT].`

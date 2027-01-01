@@ -15,6 +15,8 @@
 //   • chat pribadi : { name, data }            (data = base64 tanpa awalan)
 //   • grup         : { name, fid, n, gid }      (potongan di Firestore)
 // ─────────────────────────────────────────────
+import { usePageText } from '../../../../lib/i18n';
+import { XT_NS, XT_TEXT } from '../../../../lib/extraText';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { FileText, Download, Share2, X, Loader2 } from 'lucide-react';
@@ -30,7 +32,6 @@ const kindOf = (name: string): Kind => {
   const e = extOf(name);
   return e === 'pdf' ? 'pdf' : e === 'docx' ? 'docx' : TEXT_EXT.includes(e) ? 'text' : 'other';
 };
-const KIND_LABEL: Record<Kind, string> = { pdf: 'PDF', docx: 'Dokumen Word', text: 'Teks', other: 'File' };
 
 const b64ToBlob = (b64: string, type: string) => {
   const raw = b64.includes(',') ? b64.split(',')[1] : b64;
@@ -66,6 +67,7 @@ export const PreviewShell: React.FC<{
   onDownload?: () => void; onShare?: () => void; toast?: string;
   children: React.ReactNode;
 }> = ({ title, subtitle, onClose, onDownload, onShare, toast, children }) => {
+  const xx = usePageText(XT_NS, XT_TEXT);
   const sheetRef = useRef<HTMLDivElement>(null);
   const bgRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -151,9 +153,9 @@ export const PreviewShell: React.FC<{
             <div style={{ fontSize: 15, fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{title}</div>
             {subtitle ? <div style={{ fontSize: 11.5, color: 'var(--mu)' }}>{subtitle}</div> : null}
           </div>
-          {onDownload && <button style={iconBtn} onClick={onDownload} aria-label="Unduh" title="Unduh"><Download size={17} /></button>}
-          {onShare && <button style={iconBtn} onClick={onShare} aria-label="Bagikan" title="Bagikan"><Share2 size={17} /></button>}
-          <button style={iconBtn} onClick={animateClose} aria-label="Tutup"><X size={18} /></button>
+          {onDownload && <button style={iconBtn} onClick={onDownload} aria-label={xx.download} title={xx.download}><Download size={17} /></button>}
+          {onShare && <button style={iconBtn} onClick={onShare} aria-label={xx.share} title={xx.share}><Share2 size={17} /></button>}
+          <button style={iconBtn} onClick={animateClose} aria-label={xx.close}><X size={18} /></button>
         </div>
         <div ref={bodyRef} style={{ flex: 1, overflowY: 'auto', overscrollBehavior: 'contain', padding: '16px 14px 40px', background: 'var(--sf)' }}>
           <div style={{ maxWidth: 720, margin: '0 auto' }}>{children}</div>
@@ -213,6 +215,7 @@ const PdfPage: React.FC<{ doc: any; n: number; width: number }> = ({ doc, n, wid
 };
 
 const PdfPages: React.FC<{ blob: Blob; onFail: () => void }> = ({ blob, onFail }) => {
+  const xx = usePageText(XT_NS, XT_TEXT);
   const wrapRef = useRef<HTMLDivElement>(null);
   const [doc, setDoc] = useState<any>(null);
   const [count, setCount] = useState(0);
@@ -252,7 +255,7 @@ const PdfPages: React.FC<{ blob: Blob; onFail: () => void }> = ({ blob, onFail }
 
   return (
     <div ref={wrapRef} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      {!doc && <Loading text="Membuka PDF..." />}
+      {!doc && <Loading text={xx.openingPdf} />}
       {doc && Array.from({ length: count }, (_, i) => <PdfPage key={i} doc={doc} n={i + 1} width={width} />)}
     </div>
   );
@@ -277,6 +280,7 @@ const DOCX_CSS = `
 `;
 
 const DocxView: React.FC<{ blob: Blob; onFail: () => void }> = ({ blob, onFail }) => {
+  const xx = usePageText(XT_NS, XT_TEXT);
   const [html, setHtml] = useState<string | null>(null);
   useEffect(() => {
     let dead = false;
@@ -294,11 +298,11 @@ const DocxView: React.FC<{ blob: Blob; onFail: () => void }> = ({ blob, onFail }
     })();
     return () => { dead = true; };
   }, [blob]);
-  if (html === null) return <Loading text="Membuka dokumen..." />;
+  if (html === null) return <Loading text={xx.openingDoc} />;
   return (
     <div style={{ background: '#fff', borderRadius: 6, padding: '24px 20px 30px', boxShadow: '0 2px 14px rgba(0,0,0,.16)', overflowX: 'auto' }}>
       <style>{DOCX_CSS}</style>
-      {html.trim() ? <div className="cy-docx" dangerouslySetInnerHTML={{ __html: html }} /> : <div style={{ color: '#6b7280', fontSize: 14 }}>Dokumen ini kosong.</div>}
+      {html.trim() ? <div className="cy-docx" dangerouslySetInnerHTML={{ __html: html }} /> : <div style={{ color: '#6b7280', fontSize: 14 }}>{xx.emptyDoc}</div>}
     </div>
   );
 };
@@ -307,13 +311,14 @@ const DocxView: React.FC<{ blob: Blob; onFail: () => void }> = ({ blob, onFail }
 // Teks
 // ─────────────────────────────────────────────
 const TextView: React.FC<{ blob: Blob; onFail: () => void }> = ({ blob, onFail }) => {
+  const xx = usePageText(XT_NS, XT_TEXT);
   const [text, setText] = useState<string | null>(null);
   useEffect(() => {
     let dead = false;
-    blob.text().then(t => { if (!dead) setText(t.length > 300000 ? t.slice(0, 300000) + '\n\n… (dipotong)' : t); }).catch(() => { if (!dead) onFail(); });
+    blob.text().then(t => { if (!dead) setText(t.length > 300000 ? t.slice(0, 300000) + '\n\n… ' + xx.truncated : t); }).catch(() => { if (!dead) onFail(); });
     return () => { dead = true; };
   }, [blob]);
-  if (text === null) return <Loading text="Membuka file..." />;
+  if (text === null) return <Loading text={xx.openingFile} />;
   return (
     <div style={{ background: '#fff', borderRadius: 6, padding: '20px 18px', boxShadow: '0 2px 14px rgba(0,0,0,.16)' }}>
       <pre style={{ margin: 0, whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontSize: 13, lineHeight: 1.6, color: '#1f2937', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' }}>{text}</pre>
@@ -328,23 +333,27 @@ const Loading: React.FC<{ text: string }> = ({ text }) => (
   </div>
 );
 
-const Unsupported: React.FC<{ message: string; onDownload?: () => void }> = ({ message, onDownload }) => (
+const Unsupported: React.FC<{ message: string; onDownload?: () => void }> = ({ message, onDownload }) => {
+  const xx = usePageText(XT_NS, XT_TEXT);
+  return (
   <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14, padding: '60px 20px', textAlign: 'center' }}>
     <FileText size={40} color="var(--mu)" />
     <div style={{ fontSize: 14, color: 'var(--mu)', lineHeight: 1.5, maxWidth: 280 }}>{message}</div>
     {onDownload && (
       <button onClick={onDownload} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '11px 22px', borderRadius: 999, border: 'none', background: 'var(--text)', color: 'var(--bg)', fontWeight: 700, fontSize: 14, cursor: 'pointer' }}>
-        <Download size={16} /> Unduh
+        <Download size={16} /> {xx.download}
       </button>
     )}
   </div>
-);
+  );
+};
 
 // ─────────────────────────────────────────────
 // Popup utama
 // ─────────────────────────────────────────────
 export const FileViewerSheet: React.FC<{ file: any; onClose: () => void }> = ({ file, onClose }) => {
-  const name: string = file?.name || 'Dokumen';
+  const xx = usePageText(XT_NS, XT_TEXT);
+  const name: string = file?.name || xx.document;
   const kind = useMemo(() => kindOf(name), [name]);
   const [blob, setBlob] = useState<Blob | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -373,8 +382,8 @@ export const FileViewerSheet: React.FC<{ file: any; onClose: () => void }> = ({ 
   const download = useCallback(() => {
     if (!blob) return;
     downloadBlob(blob, name);
-    setToast('File diunduh');
-  }, [blob, name]);
+    setToast(xx.downloaded);
+  }, [blob, name, xx]);
 
   const share = useCallback(async () => {
     if (!blob) return;
@@ -382,20 +391,21 @@ export const FileViewerSheet: React.FC<{ file: any; onClose: () => void }> = ({ 
     try {
       const f = new File([blob], name, { type: blob.type || mimeFromName(name) });
       if (nav.canShare && nav.canShare({ files: [f] })) await nav.share({ files: [f], title: name });
-      else setToast('Perangkat ini belum mendukung bagikan. Pakai tombol unduh');
+      else { downloadBlob(blob, name); setToast(xx.cantShare); }
     } catch (e: any) {
       if (e && e.name === 'AbortError') return;
-      setToast('Perangkat ini belum mendukung bagikan. Pakai tombol unduh');
+      downloadBlob(blob, name);
+      setToast(xx.downloaded);
     }
-  }, [blob, name]);
+  }, [blob, name, xx]);
 
-  const subtitle = `${KIND_LABEL[kind]}${blob ? ` · ${fmtSize(blob.size)}` : ''}`;
+  const subtitle = `${kind === 'pdf' ? 'PDF' : kind === 'docx' ? xx.docWord : kind === 'text' ? xx.kText : xx.kFile}${blob ? ` · ${fmtSize(blob.size)}` : ''}`;
 
   let body: React.ReactNode;
-  if (loadFailed) body = <Unsupported message="File tidak bisa dimuat. Cek koneksi lalu coba lagi." />;
-  else if (!blob) body = <Loading text="Memuat file..." />;
+  if (loadFailed) body = <Unsupported message={xx.cantLoad} />;
+  else if (!blob) body = <Loading text={xx.loadingFile} />;
   else if (viewFailed || kind === 'other') {
-    body = <Unsupported message={kind === 'other' ? 'Pratinjau belum tersedia untuk jenis file ini. Unduh untuk membukanya.' : 'File ini tidak bisa dipratinjau. Unduh untuk membukanya.'} onDownload={download} />;
+    body = <Unsupported message={kind === 'other' ? xx.noType : xx.noPreview} onDownload={download} />;
   }
   else if (kind === 'pdf') body = <PdfPages blob={blob} onFail={() => setViewFailed(true)} />;
   else if (kind === 'docx') body = <DocxView blob={blob} onFail={() => setViewFailed(true)} />;
@@ -413,6 +423,7 @@ export const FileViewerSheet: React.FC<{ file: any; onClose: () => void }> = ({ 
 // ─────────────────────────────────────────────
 export const FilePill: React.FC<{ file: any; label?: string }> = ({ file, label }) => {
   const [open, setOpen] = useState(false);
+  const xx = usePageText(XT_NS, XT_TEXT);
   const clickable = !!(file && (file.data || file.fid));
   return (
     <>
@@ -422,7 +433,7 @@ export const FilePill: React.FC<{ file: any; label?: string }> = ({ file, label 
         style={{ cursor: clickable ? 'pointer' : 'default', display: 'flex', alignItems: 'center', gap: 10, padding: '11px 14px', background: 'var(--sf,#f7f5f1)', border: '1.5px solid var(--bd,#e0ddd7)', borderRadius: 14, maxWidth: '85%', WebkitTapHighlightColor: 'transparent' }}
       >
         <FileText size={17} color="var(--mu,#909090)" style={{ flexShrink: 0 }} />
-        <span style={{ fontSize: 13.5, fontWeight: 500, color: 'var(--text,#141414)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 200 }}>{file?.name || label || 'Dokumen'}</span>
+        <span style={{ fontSize: 13.5, fontWeight: 500, color: 'var(--text,#141414)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 200 }}>{file?.name || label || xx.document}</span>
       </div>
       {open && <FileViewerSheet file={file} onClose={() => setOpen(false)} />}
     </>

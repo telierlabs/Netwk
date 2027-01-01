@@ -9,7 +9,8 @@ import type { LoadingVariant } from '../services/narratorService';
 import type { SourceLike } from '../components/chat/components/search/sourceUtils';
 import { Message } from '../types';
 import { markSendOrigin, flyMessage } from '../lib/sendFly';
-import { usePageText } from '../lib/i18n';
+import { usePageText, useT } from '../lib/i18n';
+import { continueText } from '../lib/continueText';
 import { APP_NS, APP_TEXT } from '../lib/appText';
 
 interface ChatPageProps {
@@ -78,6 +79,11 @@ const EmptyState: React.FC<{ fromGhost?: boolean }> = ({ fromGhost = false }) =>
       @keyframes logo-float { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-10px); } }
       @keyframes logo-fade-in { from { opacity: 0; transform: scale(0.92); } to { opacity: 1; transform: scale(1); } }
       [data-sidebar-open="true"] .cylen-float-logo { animation-play-state: paused !important; }
+      /* Waktu keyboard naik, logo mengecil halus; waktu keyboard turun, kembali ke ukuran awal.
+         Memakai properti scale (terpisah dari animasi melayang), jalan di GPU. */
+      .cylen-float-logo { transition: scale 0.28s cubic-bezier(0.22, 0.8, 0.28, 1); }
+      html[data-kb-open] .cylen-float-logo { scale: 0.74; }
+      @media (prefers-reduced-motion: reduce) { .cylen-float-logo { transition: none; } }
     `}</style>
     <div
       role="img"
@@ -85,8 +91,8 @@ const EmptyState: React.FC<{ fromGhost?: boolean }> = ({ fromGhost = false }) =>
       data-kb-logo
       className="cylen-float-logo"
       style={{
-        width: 280,
-        height: 280,
+        width: 240,
+        height: 240,
         flexShrink: 0,
         backgroundColor: 'var(--mu)',
         opacity: 0.35,
@@ -98,7 +104,7 @@ const EmptyState: React.FC<{ fromGhost?: boolean }> = ({ fromGhost = false }) =>
         maskSize: 'contain',
         maskRepeat: 'no-repeat',
         maskPosition: 'center',
-        willChange: 'transform',
+        willChange: 'transform, scale',
         animation: 'logo-float 3.5s ease-in-out infinite, logo-fade-in 0.6s cubic-bezier(0.16, 1, 0.3, 1) ' + (fromGhost ? '.45s' : '0s') + ' both',
       }}
     />
@@ -304,6 +310,7 @@ export const ChatPage: React.FC<ChatPageProps> = ({
   };
 
   const handleSuggest = useStableCallback((text: string) => handleSendWrapper(undefined, undefined, text));
+  const { lang: uiLang } = useT();
 
   const handleSaveItem = useStableCallback((text: string) => {
     if (!onSaveItem) return;
@@ -492,6 +499,16 @@ export const ChatPage: React.FC<ChatPageProps> = ({
                         onRegenerate={onRetry}
                         isStreaming={false}
                       />
+                    )}
+                    {/* Jawaban terputus (jaringan): teks yang sudah masuk tetap ada, satu ketukan untuk melanjutkan */}
+                    {(msg as any).interrupted && isThisLastMessage && !isSending && (
+                      <button
+                        type="button"
+                        onClick={() => handleSuggest(continueText(uiLang))}
+                        className="cy-fade-in mt-3 h-10 px-5 rounded-full bg-[var(--sf)] border border-[var(--bd)] text-[var(--text)] text-[14px] font-bold active:scale-95 transition-transform [-webkit-tap-highlight-color:transparent]"
+                      >
+                        {continueText(uiLang)}
+                      </button>
                     )}
                   </div>
 

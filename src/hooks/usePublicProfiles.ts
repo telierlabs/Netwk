@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { db } from '../lib/firebase';
 import { doc, onSnapshot } from 'firebase/firestore';
 
-export type PublicProfile = { name?: string; avatar?: string | null };
+export type PublicProfile = { name?: string; avatar?: string | null; birthYear?: number | null };
 
 // Store bersama: 1 listener Firestore per uid, dipakai semua komponen
 const store = new Map<string, PublicProfile | null>();

@@ -253,7 +253,7 @@ export const GroupChatPage: React.FC<GroupChatPageProps> = ({
 
   // ── Siapa yang boleh kelola AI: admin selalu, anggota biasa kalau mode "Setiap anggota" ──
   const aiPolicy: 'admin' | 'members' = activeGroup.aiPolicy === 'members' ? 'members' : 'admin';
-  const isAdmin = !!myId && activeGroup.createdBy === myId;
+  const isAdmin = !!myId && (activeGroup.createdBy === myId || (activeGroup.admins || []).includes(myId));
   const canManageAI = isAdmin || aiPolicy === 'members';
 
   // Kita lagi ngetik → kabari yang lain. Berhenti 3 detik setelah ketikan terakhir.

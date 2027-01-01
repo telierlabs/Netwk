@@ -5,7 +5,7 @@
 // Kalau user mengisi kunci pribadinya sendiri (Pengaturan AI), kunci itu dipakai langsung ke Google seperti dulu.
 import { GoogleGenAI as RealGenAI } from '@google/genai';
 import { auth } from './firebase';
-import { getTicket, isDocImgMode } from './chatGate';
+import { getTicket, getGateGroup, isDocImgMode } from './chatGate';
 
 export const SERVER_KEY = 'cylen-server';
 
@@ -19,9 +19,10 @@ async function post(kind: 'stream' | 'generate', req: any): Promise<Response> {
   // batas isi permintaan di Vercel ±4,5 MB (lampiran besar tidak muat)
   if (body.length > 4_300_000) throw Object.assign(toError(413, 'FILE_TOO_LARGE'), { detail: 'FILE_TOO_LARGE' });
   const ticket = getTicket();
+  const gateGroup = ticket ? getGateGroup() : '';
   const res = await fetch('/api/ai', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, ...(ticket ? { 'X-Cylen-Ticket': ticket } : {}), ...(kind === 'generate' && isDocImgMode() ? { 'X-Cylen-Doc': '1' } : {}) },
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, ...(ticket ? { 'X-Cylen-Ticket': ticket } : {}), ...(gateGroup ? { 'X-Cylen-Group': gateGroup } : {}), ...(kind === 'generate' && isDocImgMode() ? { 'X-Cylen-Doc': '1' } : {}) },
     body,
   });
   if (!res.ok) {

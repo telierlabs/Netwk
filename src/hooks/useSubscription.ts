@@ -13,6 +13,9 @@ export interface SubscriptionState {
   expiresAt: number | null; // ms
   daysLeft: number;      // sisa hari (dibulatkan ke atas)
   loading: boolean;
+  isTest?: boolean;      // paket tes (1 jam)
+  endedPlan?: PlanId | null; // paket berbayar yang baru saja habis
+  endedAt?: number | null;   // kapan habisnya (ms)
 }
 
 const FREE: SubscriptionState = { plan: 'free', isActive: false, expiresAt: null, daysLeft: 0, loading: false };
@@ -39,15 +42,20 @@ export function useSubscription(): SubscriptionState {
           if (!snap.exists()) { setState(FREE); return; }
           const d: any = snap.data();
           const exp: number | null = d?.expiresAt?.toMillis ? d.expiresAt.toMillis() : null;
-          const valid = !!d?.active && !!exp && exp > Date.now();
-          if (!valid) { setState(FREE); return; }
           const plan: PlanId = ['lite', 'plus', 'pro'].includes(d.planId) ? d.planId : 'free';
+          const valid = !!d?.active && !!exp && exp > Date.now();
+          if (!valid) {
+            // paket berbayar yang sudah habis: dicatat supaya app bisa memberi tahu sekali
+            setState(d?.active && exp && plan !== 'free' ? { ...FREE, endedPlan: plan, endedAt: exp } : FREE);
+            return;
+          }
           setState({
             plan,
             isActive: plan !== 'free',
             expiresAt: exp,
             daysLeft: Math.max(0, Math.ceil(((exp as number) - Date.now()) / 86400000)),
             loading: false,
+            isTest: !!d?.test,
           });
         },
         (err) => {
@@ -59,6 +67,17 @@ export function useSubscription(): SubscriptionState {
 
     return () => { unsubSnap?.(); unsubAuth?.(); };
   }, []);
+
+  // Kalau app terbuka saat paket habis: langsung berubah jadi Free (tanpa harus refresh)
+  useEffect(() => {
+    if (!state.isActive || !state.expiresAt) return;
+    const ms = state.expiresAt - Date.now();
+    if (ms <= 0 || ms > 2000000000) return;
+    const id = window.setTimeout(() => {
+      setState((s) => (s.isActive ? { ...FREE, endedPlan: s.plan, endedAt: s.expiresAt } : s));
+    }, ms + 500);
+    return () => window.clearTimeout(id);
+  }, [state.isActive, state.expiresAt]);
 
   return state;
 }

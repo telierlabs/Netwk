@@ -80,6 +80,18 @@ th.r, td.r { text-align: right; }
   #rptbox { position: absolute; left: 0; top: 0; width: 100%; border-radius: 0; padding: 0; }
   body { background: #fff; padding: 0; }
 }
+
+/* kotak yang bisa discroll sendiri: daftar panjang (user, laporan) tidak memanjangkan halaman */
+.box { overflow: auto; max-height: 64vh; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+.box.short { max-height: 34vh; } .box.tall { max-height: 72vh; padding: 0; background: transparent; border: 0; }
+.box thead th, .box tr:first-child th { position: sticky; top: 0; background: var(--card); z-index: 2; box-shadow: 0 1px 0 var(--bd); }
+.box td:first-child, .box th:first-child { position: sticky; left: 0; background: var(--card); z-index: 1; padding-right: 10px; }
+.box tr:first-child th:first-child { z-index: 3; }
+.tools { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; } .tools input { grid-column: 1 / -1; }
+@media (min-width: 700px) { .tools { grid-template-columns: 2fr 1fr 1fr; } .tools input { grid-column: auto; } }
+.tools input, .tools select { padding: 10px 12px; font-size: 15px; }
+.bar { height: 8px; border-radius: 99px; background: var(--soft); overflow: hidden; min-width: 70px; } .bar i { display: block; height: 100%; background: var(--ac); }
+tr.hl td { background: var(--soft); }
 </style>
 </head>
 <body>
@@ -102,6 +114,7 @@ th.r, td.r { text-align: right; }
     </div>
     <div class="nav" id="nav">
       <button data-t="ring" class="on">Ringkasan</button>
+      <button data-t="pakai">Pemakaian</button>
       <button data-t="biaya">Biaya &amp; Runware</button>
       <button data-t="user">User</button>
       <button data-t="lang">Langganan</button>
@@ -123,6 +136,15 @@ th.r, td.r { text-align: right; }
         <div class="note" id="gnote"></div></section>
     </div>
 
+    <!-- 1b. PEMAKAIAN -->
+    <div class="tab" id="t-pakai">
+      <section><h2>Pengguna</h2><div class="grid g3" id="ustat"></div><div class="note" id="unote"></div></section>
+      <section><h2>Langganan dan gratis</h2><div class="grid g4" id="uplans"></div></section>
+      <section><h2>Fitur paling banyak dipakai</h2><div class="card box short"><table id="feats"></table></div><div class="note" id="fnote"></div></section>
+      <section><h2>Jam pemakaian (WIB, 30 hari)</h2><div class="card"><div id="hchart"></div></div><div class="grid g3" id="hsum" style="margin-top:10px"></div><div class="note" id="hnote"></div></section>
+      <section><h2>Model yang paling disukai (30 hari)</h2><div class="card box short"><table id="mfav"></table></div><div class="note">Permintaan = jumlah jawaban yang diminta ke model itu. User = berapa akun yang pernah memakainya.</div></section>
+    </div>
+
     <!-- 2. BIAYA & RUNWARE -->
     <div class="tab" id="t-biaya">
       <section><h2>Runware (data asli dari Runware)</h2><div class="card" id="rw"></div></section>
@@ -138,7 +160,8 @@ th.r, td.r { text-align: right; }
     <!-- 3. USER -->
     <div class="tab" id="t-user">
       <section><h2>Ringkasan user dan langganan</h2><div class="grid g4" id="usum"></div></section>
-      <section><h2>Semua user</h2><div class="card scroll"><table id="ulist"></table></div>
+      <section><h2>Semua user</h2><div class="tools"><input id="uq" type="search" placeholder="Cari email…" autocomplete="off"><select id="uf"><option value="all">Semua user</option><option value="active">Aktif (7 hari)</option><option value="inactive">Tidak aktif</option><option value="never">Belum pernah pakai</option><option value="paid">Langganan</option><option value="free">Gratis</option><option value="reporters">Pernah melapor</option></select><select id="us"><option value="recent">Terbaru dipakai</option><option value="cost">Biaya AI terbesar</option><option value="msgs">Pesan terbanyak</option><option value="created">Daftar terbaru</option><option value="login">Login terbaru</option><option value="reports">Paling sering lapor</option></select></div>
+        <div class="card box" id="ubox"><table id="ulist"></table></div><div class="s" id="ucount"></div>
         <div class="note">Biaya AI = biaya asli dari Runware untuk user itu. Bayar = uang masuk dari order asli (order tes tidak dihitung). Untung = Bayar − biaya DOKU − biaya AI. User yang belum bayar tampil dengan Untung minus sebesar biaya AI-nya. Pesan = pesan masuk.</div></section>
       <section><h2>User gratis</h2><div class="grid g3" id="free"></div></section>
     </div>
@@ -152,9 +175,18 @@ th.r, td.r { text-align: right; }
       <section><h2>Order dibayar (DOKU)</h2><div class="card scroll"><table id="orders"></table></div></section>
     </div>
 
-    <!-- 5. LAPORAN MASALAH -->
+    <!-- 5. LAPORAN -->
     <div class="tab" id="t-lap">
-      <section><h2>Laporan masalah dari user</h2><div id="replist" class="s">Memuat…</div></section>
+      <div class="seg" id="rseg"><button data-r="m" class="on">Laporan masalah</button><button data-r="n">Penilaian pengguna</button></div>
+      <div id="r-m">
+        <section><h2>Siapa yang melapor</h2><div class="card box short"><table id="rwho"></table></div></section>
+        <section><h2>Laporan masalah dari user</h2><div class="box tall"><div id="replist" class="s">Memuat…</div></div></section>
+      </div>
+      <div id="r-n" class="hide">
+        <section><h2>Kartu penilaian (Bagus / Lumayan / Tidak bagus)</h2><div class="card scroll"><table id="rcards"></table></div></section>
+        <section><h2>Jempol di jawaban AI</h2><div class="grid g3" id="rthumb"></div><div class="card box short" style="margin-top:10px"><table id="rthumbs"></table></div></section>
+        <section><h2>Penilaian terbaru</h2><div class="card box short"><table id="rlist"></table></div></section>
+      </div>
     </div>
 
     <!-- 6. PDF INVESTOR -->
@@ -187,7 +219,16 @@ th.r, td.r { text-align: right; }
 <script>
 (function () {
   var API = '/api/cy-ops';
-  var $ = function (id) { return document.getElementById(id); };
+  var IH = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML');
+  // Isi yang sama tidak ditulis ulang → tidak ada kedip dan posisi scroll tetap saat data diperbarui otomatis.
+  var $ = function (id) {
+    var e = document.getElementById(id);
+    if (e && !e.__p) {
+      e.__p = 1;
+      Object.defineProperty(e, 'innerHTML', { configurable: true, get: function () { return IH.get.call(this); }, set: function (v) { if (this.__h === v) return; this.__h = v; IH.set.call(this, v); } });
+    }
+    return e;
+  };
   var token = '';
   try { token = sessionStorage.getItem('cyops') || ''; } catch (e) {}
   var timer = null, busy = false, last = null, tab = 'ring';
@@ -251,7 +292,7 @@ th.r, td.r { text-align: right; }
     'Email': 'Email', 'Paket': 'Plan', 'Langganan sampai': 'Subscribed until', 'Daftar': 'Signed up', 'Chat terakhir': 'Last active', 'Pesan masuk': 'Inbound msgs',
     'Panggilan AI': 'AI calls', 'Token masuk': 'Input tokens', 'Token keluar': 'Output tokens', 'Bayar (Rp)': 'Paid (IDR)', 'Biaya DOKU (Rp)': 'DOKU fee (IDR)', 'Untung (Rp)': 'Profit (IDR)',
     'tidak langganan': 'not subscribed', 'bulanan': 'monthly', 'mingguan': 'weekly', 'TES': 'TEST', 'asli': 'real',
-    'Total biaya gratis sejak dicatat': 'Total free-tier cost since tracking began', 'Biaya per user gratis': 'Cost per free user',
+    'Total biaya gratis sejak dicatat': 'Total free-tier cost since tracking began', 'Biaya per user gratis': 'Cost per free user', 'akun terdaftar yang belum langganan': 'registered accounts without a plan', 'Biaya per user gratis per hari aktif': 'Cost per free user per active day', 'belum ada pemakaian gratis': 'no free usage yet', 'batas jatah': 'allowance limit', 'per hari': 'per day', 'Biaya gratis 30 hari': 'Free-tier cost (30 days)', 'hari-user': 'user-days', 'Biaya per akun gratis (semua akun)': 'Cost per free account (all accounts)', 'termasuk akun yang tidak pernah chat': 'includes accounts that never chatted',
     'Mingguan': 'Weekly', 'Bulanan': 'Monthly', 'Jatah AI ($)': 'AI allowance (USD)', 'Jatah AI (Rp)': 'AI allowance (IDR)', '/ minggu': '/ week', '/ hari (reset 00.00 WIB)': '/ day (resets 00:00 WIB)', '/ hari': '/ day',
     'Gratis': 'Free',
     'Gratis: jatah baru tiap hari, sisa kemarin hangus, gambar 5 per hari. Langganan yang jatahnya habis otomatis kembali ke jatah gratis harian. Bulanan pertama diskon 21%. Harga tes aktif:': 'Free: new allowance every day, unused amount expires, 5 images per day. A subscription whose allowance runs out falls back to the free daily allowance. First monthly purchase is 21% off. Test price active:',
@@ -300,6 +341,8 @@ th.r, td.r { text-align: right; }
     /* nama */
     'Panggilan kecil': 'Small calls', 'Gambar': 'Images', 'Video': 'Video', 'Suara': 'Voice', 'FLUX (gambar)': 'FLUX (image)', 'Seedance (video)': 'Seedance (video)'
   };
+  var EN2 = {"Pemakaian": "Usage", "Langganan dan gratis": "Paid and free", "Fitur paling banyak dipakai": "Most used features", "Jam pemakaian (WIB, 30 hari)": "Usage by hour (WIB, 30 days)", "Model yang paling disukai (30 hari)": "Most popular models (30 days)", "Permintaan = jumlah jawaban yang diminta ke model itu. User = berapa akun yang pernah memakainya.": "Requests = answers requested from that model. Users = accounts that ever used it.", "Semua user": "All users", "Aktif (7 hari)": "Active (7 days)", "Tidak aktif": "Inactive", "Belum pernah pakai": "Never used", "Langganan": "Subscribed", "Gratis": "Free", "Pernah melapor": "Has reported", "Terbaru dipakai": "Recently used", "Biaya AI terbesar": "Highest AI cost", "Pesan terbanyak": "Most messages", "Daftar terbaru": "Newest sign-ups", "Login terbaru": "Latest login", "Paling sering lapor": "Most reports", "Laporan masalah": "Bug reports", "Penilaian pengguna": "User ratings", "Siapa yang melapor": "Who reported", "Kartu penilaian (Bagus / Lumayan / Tidak bagus)": "Rating card (Good / Okay / Not good)", "Jempol di jawaban AI": "Thumbs on AI answers", "Penilaian terbaru": "Latest ratings", "Terdaftar (Firebase)": "Registered (Firebase)", "Daftar baru": "New sign-ups", "Login": "Logins", "Pernah memakai AI": "Ever used AI", "dari terdaftar": "of registered", "aktif dalam 30 hari": "active in 30 days", "pernah pakai, tapi tidak dalam 7 hari terakhir": "used before, but not in the last 7 days", "terdaftar tapi belum memakai AI": "registered but never used AI", "Aktif = memakai AI dalam 7 hari terakhir. Angka fitur, jam, dan model mulai terkumpul sejak pembaruan ini; data lama hanya punya total gambar, video, suara, dan pesan.": "Active = used AI in the last 7 days. Feature, hour and model figures are collected from this update onward; older data only has totals for images, video, voice and messages.", "Total langganan": "Total subscribers", "dari": "of", "user": "users", "Chat (semua pesan)": "Chat (all messages)", "Coding": "Coding", "Dokumen": "Documents", "Agen": "Agents", "Pencarian": "Search", "Voice": "Voice", "Fitur": "Feature", "User": "Users", "Total dipakai": "Total used", "30 hari": "30 days", "Hari ini": "Today", "Chat = semua pesan yang dikirim user. Gambar, video, suara = jumlah hasil yang dibuat. Coding, dokumen, agen, pencarian dihitung per permintaan sejak pembaruan ini.": "Chat = every message users sent. Images, video, voice = number of results created. Coding, documents, agents, search are counted per request from this update onward.", "Belum ada data jam. Mulai terkumpul sejak pembaruan ini.": "No hourly data yet. It is collected from this update onward.", "Jam pemakaian": "Usage by hour", "Paling ramai": "Busiest", "Paling sepi": "Quietest", "Total tercatat": "Total recorded", "hari punya data jam": "days with hourly data", "Jam WIB. Dihitung dari semua permintaan AI (chat, gambar, video, suara) selama 30 hari terakhir.": "WIB time. Counted from every AI request (chat, image, video, voice) in the last 30 days.", "Permintaan 30h": "Requests 30d", "Biaya 30h ($)": "Cost 30d ($)", "Model": "Model", "Belum ada pemakaian model tercatat.": "No model usage recorded yet.", "Terakhir pakai AI": "Last AI use", "Login terakhir": "Last login", "Daftar": "Signed up", "Pesan masuk": "Messages", "Panggilan AI": "AI calls", "Chat": "Chat", "Kode": "Code", "Dok": "Docs", "Cari": "Search", "Gambar": "Images", "Video": "Video", "Biaya AI ($)": "AI cost ($)", "Biaya AI (Rp)": "AI cost (IDR)", "Bayar (Rp)": "Paid (IDR)", "Untung (Rp)": "Profit (IDR)", "Laporan": "Reports", "Tidak ada user yang cocok.": "No matching users.", "user cocok": "users match", "total": "total", "geser ke bawah untuk memuat lagi": "scroll down to load more", "Cari email…": "Search email…", "Pelapor": "Reporter", "Email": "Email", "Belum selesai": "Open", "Terakhir": "Latest", "Tandai belum selesai": "Mark as open", "Tandai selesai": "Mark as done", "Bagus": "Good", "Lumayan": "Okay", "Tidak bagus": "Not good", "Kartu": "Card", "Chat pribadi": "Personal chat", "Chat grup": "Group chat", "Jempol atas": "Thumbs up", "Jempol bawah": "Thumbs down", "suka": "liked", "Waktu": "Time", "Nilai": "Rating", "Cuplikan jawaban": "Answer preview", "Belum ada.": "None yet.", "Belum ada penilaian.": "No ratings yet.", "Grup": "Group", "Pribadi": "Personal", "Jenis": "Type", "Pesan": "Messages", "Bahasa": "Language", "Total": "Total", "baru": "new", "Lihat foto": "View photos"};
+  for (var k2 in EN2) if (!Object.prototype.hasOwnProperty.call(EN, k2)) EN[k2] = EN2[k2];
   function t(s) {
     if (LANG !== 'en' || !s) return s;
     if (Object.prototype.hasOwnProperty.call(EN, s)) return EN[s];
@@ -404,6 +447,8 @@ th.r, td.r { text-align: right; }
     Array.prototype.forEach.call(document.querySelectorAll('.tab'), function (y) { y.classList.toggle('on', y.id === 't-' + x); });
     window.scrollTo(0, 0);
     if (x === 'lap') loadReports();
+    if (x === 'user') resetUsers();
+    if (x === 'pakai' && last) renderUsage(last);
     if (x === 'inv' && last) buildReport(last);
   }
   Array.prototype.forEach.call(document.querySelectorAll('#nav button'), function (b) { b.onclick = function () { goTab(b.getAttribute('data-t')); }; });
@@ -497,26 +542,27 @@ th.r, td.r { text-align: right; }
       stat(t('Biaya uji coba total'), usd(d.test.usdAll)) +
       stat(t('Biaya uji coba 30 hari'), usd(d.test.usd30), rp(d.test.idr30)) +
       stat(t('Order tes'), nf(d.subs.testOrders), t('tidak dihitung sebagai pemasukan'));
-    $('fails').innerHTML = d.fails.length ? tbl(['Waktu', 'Apa', 'Error', 'Env'], d.fails.map(function (f) { return [tm(f.at), esc(f.what), esc(f.err), esc(f.env)]; })) : '<div class="s">' + esc(t('Tidak ada kegagalan.')) + '</div>';
-    if (d.pending.n) $('fails').innerHTML += '<div class="note">' + esc(t('Belum selesai dicatat:')) + ' ' + nf(d.pending.n) + ' ' + esc(t('panggilan')) + '.</div>';
+    $('fails').innerHTML = (d.fails.length ? tbl(['Waktu', 'Apa', 'Error', 'Env'], d.fails.map(function (f) { return [tm(f.at), esc(f.what), esc(f.error || f.err), esc(f.env)]; })) : '<div class="s">' + esc(t('Tidak ada kegagalan.')) + '</div>') +
+      (d.pending.n ? '<div class="note">' + esc(t('Belum selesai dicatat:')) + ' ' + nf(d.pending.n) + ' ' + esc(t('panggilan')) + '.</div>' : '');
 
     /* user */
     $('usum').innerHTML = stat(t('Sedang langganan'), nf(d.subs.active), 'Lite ' + nf(d.subs.byPlan.lite.weekly + d.subs.byPlan.lite.monthly) + ' · Plus ' + nf(d.subs.byPlan.plus.weekly + d.subs.byPlan.plus.monthly) + ' · Pro ' + nf(d.subs.byPlan.pro.weekly + d.subs.byPlan.pro.monthly)) +
       stat(t('Belum / tidak langganan'), nf(Math.max(0, d.users.total - d.subs.active)), t('pakai jatah gratis harian')) +
       stat(t('Pernah bayar'), nf(d.subs.payersEver), t('order asli, tidak termasuk tes')) +
       stat(t('Uang masuk total'), rp(d.money.all.rev), t('setelah DOKU') + ' ' + rp(d.money.all.net));
-    $('ulist').innerHTML = tbl(['Email', 'Paket', 'Langganan sampai', 'Daftar', 'Chat terakhir', 'Pesan masuk', 'Panggilan AI', 'Token masuk', 'Token keluar', 'Biaya AI ($)', 'Biaya AI (Rp)', 'Bayar (Rp)', 'Biaya DOKU (Rp)', 'Untung (Rp)'],
-      d.userList.map(function (x) {
-        var sub = x.plan === 'free' ? '<span class="mu">' + esc(t('tidak langganan')) + '</span>' : t(x.subPeriod === 'monthly' ? 'bulanan' : 'mingguan') + ' · ' + tm(x.subExp) + (x.subTest ? ' <span class="pill">' + esc(t('TES')) + '</span>' : '');
-        return [esc(x.email), '<span class="pill">' + esc(pl(x.plan)) + '</span>', sub, dt(x.created), tm(x.lastChat), nf(x.msgs), nf(x.calls), nf(x.tokIn), nf(x.tokOut), usd(x.usd), rp(x.ai), rp(x.paid), rp(x.fee), '<span class="' + cls(x.profit) + '">' + rp(x.profit) + '</span>'];
-      }));
+    renderUsage(d);
+    if (tab === 'user') refreshUsers();
     var F = d.free;
-    $('free').innerHTML = stat(t('User gratis'), nf(F.users)) + stat(t('Total biaya gratis sejak dicatat'), rp(F.allIdr), usd(F.allUsd)) + stat(t('Biaya per user gratis'), F.perUserIdr === null ? '-' : rp(F.perUserIdr));
+    $('free').innerHTML = stat(t('User gratis'), nf(F.users), t('akun terdaftar yang belum langganan')) +
+      stat(t('Biaya per user gratis per hari aktif'), F.perActiveDayIdr === null ? '-' : rp(F.perActiveDayIdr), F.perActiveDayUsd === null ? t('belum ada pemakaian gratis') : usd(F.perActiveDayUsd) + ' · ' + t('batas jatah') + ' ' + usd(F.capUsd) + ' ' + t('per hari')) +
+      stat(t('Biaya gratis 30 hari'), rp(F.idr30), usd(F.usd30) + ' · ' + nf(F.activeDays30) + ' ' + t('hari-user')) +
+      stat(t('Total biaya gratis sejak dicatat'), rp(F.allIdr), usd(F.allUsd)) +
+      stat(t('Biaya per akun gratis (semua akun)'), F.perUserIdr === null ? '-' : rp(F.perUserIdr), t('termasuk akun yang tidak pernah chat'));
 
     /* langganan */
     var S = d.subs;
     $('prices').innerHTML = tbl(['Paket', 'Mingguan', 'Bulanan', 'Jatah AI ($)', 'Jatah AI (Rp)'],
-      [['Gratis', 0, 0, 0.03, 1]].concat(['lite', 'plus', 'pro'].map(function (p) { var x = d.prices[p]; return [PLAN[p], x.weekly, x.monthly, x.budgetWeekly, 1]; })).map(function (r, i) {
+      [['Gratis', 0, 0, 0.09, 1]].concat(['lite', 'plus', 'pro'].map(function (p) { var x = d.prices[p]; return [PLAN[p], x.weekly, x.monthly, x.budgetWeekly, 1]; })).map(function (r, i) {
         return [t(r[0]), i ? rp(r[1]) : '-', i ? rp(r[2]) : '-', usd(r[3]) + ' ' + t(i ? '/ minggu' : '/ hari (reset 00.00 WIB)'), rp(r[3] * d.settings.kurs) + ' ' + t(i ? '/ minggu' : '/ hari')];
       }));
     $('pricenote').textContent = t('Gratis: jatah baru tiap hari, sisa kemarin hangus, gambar 5 per hari. Langganan yang jatahnya habis otomatis kembali ke jatah gratis harian. Bulanan pertama diskon 21%. Harga tes aktif:') + ' ' + rp(d.testPrice) + ' ' + t('(langganan 1 jam, tidak dihitung pemasukan). Kurs dipakai:') + ' Rp' + grp(ex(d.settings.kurs)) + '/$.';
@@ -534,6 +580,89 @@ th.r, td.r { text-align: right; }
     if (document.activeElement !== $('fee') && !$('fee').value) $('fee').value = ex(d.settings.dokuFee);
     if (tab === 'inv') buildReport(d);
   }
+
+/* ---------- pemakaian ---------- */
+  var FEAT = { chat: 'Chat (semua pesan)', code: 'Coding', doc: 'Dokumen', agent: 'Agen', search: 'Pencarian', voice: 'Voice', img: 'Gambar', vid: 'Video' };
+  function pad2(h) { return (h < 10 ? '0' : '') + h; }
+  function pr(x) { return x === null || !isFinite(x) ? '-' : grp((Math.round(x * 1000) / 10).toString()) + '%'; }
+  function renderUsage(d) {
+    var U = d.usage, us = U.users;
+    $('ustat').innerHTML =
+      stat(t('Terdaftar (Firebase)'), nf(us.total), t('Daftar baru') + ': ' + nf(us.newToday) + ' ' + t('hari ini') + ' · ' + nf(us.new7) + ' / ' + t('7 hari')) +
+      stat(t('Login'), nf(us.loginToday) + ' ' + t('hari ini'), nf(us.login7) + ' / ' + t('7 hari') + ' · ' + nf(us.login30) + ' / ' + t('30 hari')) +
+      stat(t('Pernah memakai AI'), nf(us.usedEver), (us.total ? pr(us.usedEver / us.total) : '-') + ' ' + t('dari terdaftar')) +
+      stat(t('Aktif (7 hari)'), nf(us.active7), nf(us.active30) + ' ' + t('aktif dalam 30 hari')) +
+      stat(t('Tidak aktif'), nf(us.inactive), t('pernah pakai, tapi tidak dalam 7 hari terakhir')) +
+      stat(t('Belum pernah pakai'), nf(us.never), t('terdaftar tapi belum memakai AI'));
+    $('unote').textContent = t('Aktif = memakai AI dalam 7 hari terakhir. Angka fitur, jam, dan model mulai terkumpul sejak pembaruan ini; data lama hanya punya total gambar, video, suara, dan pesan.');
+    var P = U.plans, sub = P.lite + P.plus + P.pro;
+    $('uplans').innerHTML = stat(t('Gratis'), nf(P.free), us.total ? pr(P.free / us.total) : '') + stat('Lite', nf(P.lite), us.total ? pr(P.lite / us.total) : '') +
+      stat('Plus', nf(P.plus), us.total ? pr(P.plus / us.total) : '') + stat('Pro', nf(P.pro), us.total ? pr(P.pro / us.total) : '') +
+      stat(t('Total langganan'), nf(sub), t('dari') + ' ' + nf(us.total) + ' ' + t('user'));
+    var fe = U.feats.slice().sort(function (a, b) { return b.total - a.total || b.users - a.users; }), mx = fe.length ? Math.max(1, fe[0].total) : 1;
+    $('feats').innerHTML = tbl(['Fitur', 'User', 'Total dipakai', '30 hari', 'Hari ini', ''],
+      fe.map(function (x, i) { return [(i + 1) + '. ' + esc(t(FEAT[x.f])), nf(x.users), nf(x.total), nf(x.d30), nf(x.today), '<div class="bar"><i style="width:' + Math.round(x.total / mx * 100) + '%"></i></div>']; }));
+    $('fnote').textContent = t('Chat = semua pesan yang dikirim user. Gambar, video, suara = jumlah hasil yang dibuat. Coding, dokumen, agen, pencarian dihitung per permintaan sejak pembaruan ini.');
+    // jam
+    var H = U.hours30, hm = 0, tot = 0; H.forEach(function (n) { hm = Math.max(hm, n); tot += n; });
+    if (!U.hourDays || tot <= 0) {
+      $('hchart').innerHTML = '<div class="s">' + esc(t('Belum ada data jam. Mulai terkumpul sejak pembaruan ini.')) + '</div>'; $('hsum').innerHTML = ''; $('hnote').textContent = '';
+    } else {
+      var W = 600, Hh = 130, B = 16, bw = W / 24, bs = '';
+      H.forEach(function (n, i) {
+        var h = Math.max(n > 0 ? 2 : 0, n / hm * (Hh - B - 6)), x = i * bw + 2;
+        bs += '<rect x="' + x + '" y="' + (Hh - B - h) + '" width="' + (bw - 4) + '" height="' + h + '" rx="2" fill="var(--ac)"><title>' + pad2(i) + ':00 · ' + nf(n) + '</title></rect>' + (i % 3 === 0 ? '<text x="' + (x + (bw - 4) / 2) + '" y="' + (Hh - 3) + '" font-size="10" fill="var(--mu)" text-anchor="middle">' + pad2(i) + '</text>' : '');
+      });
+      $('hchart').innerHTML = '<svg viewBox="0 0 ' + W + ' ' + Hh + '" style="width:100%;height:auto;display:block" role="img" aria-label="' + esc(t('Jam pemakaian')) + '"><line x1="0" y1="' + (Hh - B) + '" x2="' + W + '" y2="' + (Hh - B) + '" stroke="var(--bd)"/>' + bs + '</svg>';
+      var ord = H.map(function (n, i) { return { h: i, n: n }; }), top = ord.slice().sort(function (a, b) { return b.n - a.n || a.h - b.h; }).slice(0, 3), low = ord.slice().sort(function (a, b) { return a.n - b.n || a.h - b.h; }).slice(0, 3);
+      var lab = function (x) { return pad2(x.h) + ':00–' + pad2(x.h) + ':59 (' + nf(x.n) + ')'; };
+      $('hsum').innerHTML = stat(t('Paling ramai'), top.map(function (x) { return esc(pad2(x.h) + ':00'); }).join(' · '), top.map(function (x) { return esc(lab(x)); }).join('<br>')) +
+        stat(t('Paling sepi'), low.map(function (x) { return esc(pad2(x.h) + ':00'); }).join(' · '), low.map(function (x) { return esc(lab(x)); }).join('<br>')) +
+        stat(t('Total tercatat'), nf(tot), nf(U.hourDays) + ' ' + t('hari punya data jam'));
+      $('hnote').textContent = t('Jam WIB. Dihitung dari semua permintaan AI (chat, gambar, video, suara) selama 30 hari terakhir.');
+    }
+    $('mfav').innerHTML = U.models.length ? tbl(['Model', 'Permintaan 30h', 'User', 'Biaya 30h ($)'], U.models.map(function (m, i) { return [(i + 1) + '. ' + esc(nm(m.k)), nf(m.n30), nf(m.users), usd(m.usd30)]; })) : '<div class="s">' + esc(t('Belum ada pemakaian model tercatat.')) + '</div>';
+  }
+
+  /* ---------- daftar user: kotak scroll sendiri, cari, filter, muat bertahap ---------- */
+  var UL = { rows: [], total: 0, all: 0, busy: false, done: false, q: '', f: 'all', s: 'recent' };
+  var UPAGE = 100;
+  function userRow(x) {
+    var sub = x.p === 'free' ? '<span class="mu">' + esc(t('tidak langganan')) + '</span>' : t(x.sp === 'monthly' ? 'bulanan' : 'mingguan') + ' · ' + tm(x.se) + (x.st ? ' <span class="pill">' + esc(t('TES')) + '</span>' : '');
+    var f = x.f || {};
+    return [esc(x.e), '<span class="pill">' + esc(pl(x.p)) + '</span>', sub, x.lu ? tm(x.lu) : '<span class="mu">-</span>', tm(x.l), dt(x.c), nf(x.m), nf(x.k),
+      nf(f.chat), nf(f.code), nf(f.doc), nf(f.agent), nf(f.search), nf(f.voice), nf(f.img), nf(f.vid), usd(x.u), rp(x.a), rp(x.pd), '<span class="' + cls(x.pr) + '">' + rp(x.pr) + '</span>',
+      x.r ? '<span class="pill" style="background:var(--bad);color:#fff">' + nf(x.r) + (x.rp ? ' · ' + nf(x.rp) + ' ' + esc(t('baru')) : '') + '</span>' : '<span class="mu">-</span>'];
+  }
+  function drawUsers() {
+    $('ulist').innerHTML = UL.rows.length ? tbl(['Email', 'Paket', 'Langganan sampai', 'Terakhir pakai AI', 'Login terakhir', 'Daftar', 'Pesan masuk', 'Panggilan AI', 'Chat', 'Kode', 'Dok', 'Agen', 'Cari', 'Voice', 'Gambar', 'Video', 'Biaya AI ($)', 'Biaya AI (Rp)', 'Bayar (Rp)', 'Untung (Rp)', 'Laporan'], UL.rows.map(userRow)) : '<tr><td>' + esc(t('Tidak ada user yang cocok.')) + '</td></tr>';
+    $('ucount').textContent = nf(UL.rows.length) + ' ' + t('dari') + ' ' + nf(UL.total) + ' ' + t('user cocok') + ' (' + nf(UL.all) + ' ' + t('total') + ')' + (UL.done ? '' : ' · ' + t('geser ke bawah untuk memuat lagi'));
+  }
+  function fetchUsers(offset, limit, apply) {
+    return api({ action: 'users', q: UL.q, filter: UL.f, sort: UL.s, offset: offset, limit: limit }).then(function (r) {
+      if (r.st === 401) return logout();
+      if (r.st === 200) apply(r.j);
+    });
+  }
+  function resetUsers() {
+    if (UL.busy) return; UL.busy = true;
+    fetchUsers(0, UPAGE, function (j) { UL.rows = j.rows; UL.total = j.total; UL.all = j.all; UL.done = j.rows.length >= j.total; drawUsers(); }).then(function () { UL.busy = false; }, function () { UL.busy = false; });
+  }
+  function moreUsers() {
+    if (UL.busy || UL.done) return; UL.busy = true;
+    fetchUsers(UL.rows.length, UPAGE, function (j) { UL.rows = UL.rows.concat(j.rows); UL.total = j.total; UL.all = j.all; UL.done = UL.rows.length >= j.total || !j.rows.length; drawUsers(); }).then(function () { UL.busy = false; }, function () { UL.busy = false; });
+  }
+  // pembaruan otomatis: ambil ulang bagian atas saja, sisanya tetap (posisi scroll tidak lompat)
+  function refreshUsers() {
+    if (UL.busy) return; if (!UL.rows.length) return resetUsers(); UL.busy = true;
+    var n = Math.min(200, Math.max(UPAGE, UL.rows.length));
+    fetchUsers(0, n, function (j) { UL.rows = j.rows.concat(UL.rows.slice(j.rows.length)); UL.total = j.total; UL.all = j.all; UL.done = UL.rows.length >= j.total; drawUsers(); }).then(function () { UL.busy = false; }, function () { UL.busy = false; });
+  }
+  var uqT = null;
+  $('uq').oninput = function () { clearTimeout(uqT); uqT = setTimeout(function () { UL.q = $('uq').value; UL.rows = []; resetUsers(); }, 300); };
+  $('uf').onchange = function () { UL.f = $('uf').value; UL.rows = []; resetUsers(); };
+  $('us').onchange = function () { UL.s = $('us').value; UL.rows = []; resetUsers(); };
+  $('ubox').addEventListener('scroll', function () { var b = $('ubox'); if (b.scrollTop + b.clientHeight >= b.scrollHeight - 120) moreUsers(); }, { passive: true });
 
   /* ---------- laporan investor ---------- */
   function buildReport(d) {
@@ -560,7 +689,7 @@ th.r, td.r { text-align: right; }
       '<div class="small">' + esc(t('Aktif = memakai AI dalam jangka itu. Order tes tidak dihitung.')) + '</div>';
     h += '<h3>' + esc(t('Paket dan harga')) + '</h3><table>' + tbl(['Paket', 'Mingguan', 'Bulanan', 'Jatah AI / minggu', 'Pelanggan aktif'],
       ['lite', 'plus', 'pro'].map(function (p) { var x = d.prices[p]; return [esc(pl(p)), rp(x.weekly), rp(x.monthly), usd(x.budgetWeekly), nf(S.byPlan[p].weekly + S.byPlan[p].monthly)]; })) + '</table>' +
-      '<div class="small">' + esc(t('Paket gratis: jatah AI')) + ' ' + usd(0.03) + ' ' + esc(t('per hari (reset tiap 00.00 WIB), gambar 5 per hari.')) + '</div>';
+      '<div class="small">' + esc(t('Paket gratis: jatah AI')) + ' ' + usd(0.09) + ' ' + esc(t('per hari (reset tiap 00.00 WIB), gambar 5 per hari.')) + '</div>';
     h += '<h3>' + esc(t('Per paket (30 hari terakhir)')) + '</h3><table>' + tbl(['Paket', 'User', 'Pemasukan', 'Biaya AI', 'Pesan', 'Biaya per pesan'],
       d.plans.map(function (p) { return [esc(pl(p.id)), nf(p.users), rp(p.rev30), rp(p.ai30), nf(p.msgs30), p.costPerMsg === null ? '-' : rp(p.costPerMsg)]; })) + '</table>';
     h += '<h3>' + esc(t('Biaya AI per model (30 hari)')) + '</h3><table>' + tbl(['Model', 'Biaya ($)', 'Biaya (Rp)'], d.ai.byModel.map(function (m) { return [esc(nm(m.k)), usd(m.usd), rp(m.idr)]; })) + '</table>';
@@ -583,17 +712,28 @@ th.r, td.r { text-align: right; }
   $('pref').onclick = function () { if (last) buildReport(last); };
   $('pbtn').onclick = function () { if (last) { buildReport(last); setTimeout(function () { window.print(); }, 150); } };
 
-  /* ---------- laporan masalah ---------- */
-  function loadReports() {
+/* ---------- laporan: masalah + penilaian ---------- */
+  var rsub = 'm';
+  Array.prototype.forEach.call(document.querySelectorAll('#rseg button'), function (b) {
+    b.onclick = function () {
+      rsub = b.getAttribute('data-r');
+      Array.prototype.forEach.call(document.querySelectorAll('#rseg button'), function (x) { x.classList.toggle('on', x === b); });
+      $('r-m').classList.toggle('hide', rsub !== 'm'); $('r-n').classList.toggle('hide', rsub !== 'n');
+      loadReports();
+    };
+  });
+  function loadReports() { if (rsub === 'n') loadFeedback(); else loadProblems(); }
+  function loadProblems() {
     api({ action: 'reports' }).then(function (r) {
       if (r.st !== 200) { $('replist').textContent = t('Gagal memuat laporan'); return; }
       var rows = r.j.rows;
-      if (!rows.length) { $('replist').innerHTML = '<div class="card">' + esc(t('Belum ada laporan.')) + '</div>'; return; }
+      $('rwho').innerHTML = r.j.who.length ? tbl(['Pelapor', 'Email', 'Laporan', 'Belum selesai', 'Terakhir'], r.j.who.map(function (w) { return [esc(w.name || '-'), esc(w.email), nf(w.n), w.pending ? '<span class="neg">' + nf(w.pending) + '</span>' : '0', tm(w.last)]; })) : '<div class="s">' + esc(t('Belum ada laporan.')) + '</div>';
+      if (!rows.length) { $('replist').className = ''; $('replist').innerHTML = '<div class="card">' + esc(t('Belum ada laporan.')) + '</div>'; return; }
       $('replist').className = '';
       $('replist').innerHTML = rows.map(function (x) {
-        return '<div class="rep" data-id="' + esc(x.id) + '"><div class="s"><span class="pill">' + esc(t(x.status === 'done' ? 'selesai' : 'baru')) + '</span> ' + esc(x.email) + ' · ' + tm(x.at) + '</div>' +
+        return '<div class="rep" data-id="' + esc(x.id) + '"><div class="s"><span class="pill">' + esc(t(x.status === 'done' ? 'selesai' : 'baru')) + '</span> <b>' + esc(x.name || '-') + '</b> · ' + esc(x.email) + ' · ' + tm(x.at) + '</div>' +
           '<p>' + esc(x.text || t('(tanpa teks)')) + '</p>' +
-          '<div style="display:flex;gap:8px;margin-top:8px"><button class="ghost" data-a="img">' + esc(t('Lihat foto')) + '</button><button class="ghost" data-a="st" data-s="' + (x.status === 'done' ? 'pending' : 'done') + '">' + esc(t(x.status === 'done' ? 'Tandai belum' : 'Tandai selesai')) + '</button></div><div class="imgs"></div></div>';
+          '<div style="display:flex;gap:8px;margin-top:8px">' + (x.images ? '<button class="ghost" data-a="img">' + esc(t('Lihat foto')) + ' (' + nf(x.images) + ')</button>' : '') + '<button class="ghost" data-a="st" data-s="' + (x.status === 'done' ? 'pending' : 'done') + '">' + esc(t(x.status === 'done' ? 'Tandai belum selesai' : 'Tandai selesai')) + '</button></div><div class="imgs"></div></div>';
       }).join('');
       Array.prototype.forEach.call($('replist').querySelectorAll('button'), function (b) {
         b.onclick = function () {
@@ -606,14 +746,26 @@ th.r, td.r { text-align: right; }
               box.querySelector('.imgs').innerHTML = im.length ? im.map(function (s) { return '<img src="' + s + '" alt="attachment">'; }).join('') : '<div class="s">' + esc(t('Tidak ada foto.')) + '</div>';
             });
           } else {
-            api({ action: 'reportStatus', id: id, status: b.getAttribute('data-s') }).then(function () { loadReports(); load(); });
+            api({ action: 'reportStatus', id: id, status: b.getAttribute('data-s') }).then(function () { loadProblems(); load(); });
           }
         };
       });
     });
   }
+  var CHOICE = { great: 'Bagus', okay: 'Lumayan', poor: 'Tidak bagus' };
+  function loadFeedback() {
+    api({ action: 'feedback' }).then(function (r) {
+      if (r.st !== 200) { $('rcards').innerHTML = '<div class="s">' + esc(t('Gagal memuat laporan')) + '</div>'; return; }
+      var c = r.j.counts, th = r.j.thumbs;
+      var row = function (lab, o) { var n = o.great + o.okay + o.poor; return [esc(t(lab)), nf(o.great), nf(o.okay), '<span class="' + (o.poor ? 'neg' : '') + '">' + nf(o.poor) + '</span>', nf(n)]; };
+      $('rcards').innerHTML = tbl(['Kartu', 'Bagus', 'Lumayan', 'Tidak bagus', 'Total'], [row('Chat pribadi', c.chat), row('Chat grup', c.group)]);
+      $('rthumb').innerHTML = stat(t('Jempol atas'), nf(th.up), '', 'pos') + stat(t('Jempol bawah'), nf(th.down), '', th.down ? 'neg' : '') + stat(t('Total'), nf(th.up + th.down), th.up + th.down ? pc(th.up / (th.up + th.down)) + ' ' + t('suka') : '');
+      $('rthumbs').innerHTML = th.rows.length ? tbl(['Waktu', 'Email', 'Nilai', 'Cuplikan jawaban'], th.rows.map(function (x) { return [tm(x.at), esc(x.email), x.rating === 'down' ? '<span class="neg">👎</span>' : '<span class="pos">👍</span>', '<span class="mu">' + esc(x.text) + '</span>']; })) : '<div class="s">' + esc(t('Belum ada.')) + '</div>';
+      $('rlist').innerHTML = r.j.ratings.length ? tbl(['Waktu', 'Email', 'Jenis', 'Nilai', 'Pesan', 'Bahasa'], r.j.ratings.map(function (x) { return [tm(x.at), esc(x.email), esc(t(x.kind === 'group' ? 'Grup' : 'Pribadi')), '<span class="' + (x.choice === 'poor' ? 'neg' : x.choice === 'great' ? 'pos' : '') + '">' + esc(t(CHOICE[x.choice] || x.choice)) + '</span>', nf(x.n), esc(x.lang)]; })) : '<div class="s">' + esc(t('Belum ada penilaian.')) + '</div>';
+    });
+  }
 
-  function load() {
+    function load() {
     if (busy) return; busy = true;
     api({ action: 'data' }).then(function (r) {
       busy = false;
@@ -622,7 +774,9 @@ th.r, td.r { text-align: right; }
       render(r.j);
     }).catch(function () { busy = false; $('upd').textContent = t('Koneksi bermasalah'); });
   }
-  function start() { show(true); load(); clearInterval(timer); timer = setInterval(function () { if (!document.hidden) load(); }, 20000); }
+  function start() { show(true); load(); clearInterval(timer); timer = setInterval(tick, 15000); }
+  function tick() { if (document.hidden || !token) return; load(); if (tab === 'lap') loadReports(); }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && token && !$('app').classList.contains('hide')) tick(); });
 
   $('lbtn').onclick = function () {
     $('lerr').textContent = ''; $('lbtn').disabled = true;
@@ -633,7 +787,7 @@ th.r, td.r { text-align: right; }
     }).catch(function () { $('lbtn').disabled = false; $('lerr').textContent = t('Koneksi bermasalah'); });
   };
   $('pn').onkeydown = function (e) { if (e.key === 'Enter') $('lbtn').click(); };
-  $('rf').onclick = function () { load(); if (tab === 'lap') loadReports(); };
+  $('rf').onclick = function () { load(); if (tab === 'lap') loadReports(); if (tab === 'user') resetUsers(); };
   $('lo').onclick = logout;
 
   function save(body, inputId) {

@@ -3,7 +3,14 @@ import { ArrowLeft, MoreHorizontal, Users, MessageSquare, Share2, UserPlus, Imag
 import { motion, AnimatePresence } from 'motion/react';
 import { GroupSession, AiPolicy } from '../types';
 import { cn } from '../lib/utils';
-import { auth } from '../lib/firebase';
+import { auth, db } from '../lib/firebase';
+import { doc, updateDoc, arrayRemove, arrayUnion } from 'firebase/firestore';
+import { isGroupAdmin } from '../lib/groupAdmin';
+import { groupAdminText, fmtN } from '../lib/groupAdminText';
+import { groupInfoText } from '../lib/groupInfoText';
+import { useProfile } from '../hooks/useProfile';
+import { GroupAiSheet, aiSummary } from '../components/group/GroupAiSheet';
+import type { AiSheetValue } from '../components/group/GroupAiSheet';
 import { usePublicProfiles } from '../hooks/usePublicProfiles';
 import { GroupHero } from '../components/group/GroupHero';
 import { compressToSquare, compressToCover, readFileAsDataUrl } from '../lib/imageTools';
@@ -118,13 +125,12 @@ export const GroupProfilePage: React.FC<GroupProfilePageProps> = ({
   activeGroup, onBack, showToast, onLeaveGroup, onDeleteGroup
 }) => {
   const tx = usePageText('group', GROUP_TEXT);
+  const { profile: myProfile } = useProfile();
+  const lang = String(myProfile.lang || 'id');
+  const ga = groupAdminText(lang);
   const isId = typeof document === 'undefined' || !document.documentElement.lang || document.documentElement.lang === 'id';
   const L = (id: string, en: string) => (isId ? id : en);
 
-  const AI_POLICY_OPTIONS: { id: AiPolicy; title: string; desc: string }[] = [
-    { id: 'admin', title: tx.polAdmin, desc: tx.polAdminDescMain },
-    { id: 'members', title: tx.polMembers, desc: tx.polMembersDesc },
-  ];
   // main = halaman profil; library = halaman Media/Tautan/Dok (naik dari bawah); detail = tampilan penuh satu media
   const [view, setView] = useState<'main' | 'library' | 'detail'>('main');
   const [libTab, setLibTab] = useState<LibTab>('media');
@@ -246,12 +252,68 @@ export const GroupProfilePage: React.FC<GroupProfilePageProps> = ({
     }
   };
 
-  const isAdmin = activeGroup.createdBy === auth.currentUser?.uid;
+  const myUid = auth.currentUser?.uid;
+  const isCreator = activeGroup.createdBy === myUid;          // hanya pembuat yang bisa menghapus grup
+  const isAdmin = isGroupAdmin(activeGroup, myUid);            // pembuat + admin yang ditunjuk
+  // Menu anggota (ketuk nama): jadikan admin / cabut admin / keluarkan. Hanya admin yang bisa; pembuat tidak bisa diubah.
+  const [memberSheet, setMemberSheet] = useState<{ id: string; name: string } | null>(null);
+  const [memberBusy, setMemberBusy] = useState(false);
+  const failToast = (e: any) => {
+    console.error(e);
+    showToast(ga[8]);
+  };
+  const setMemberAdmin = async (uid: string, name: string, make: boolean) => {
+    if (memberBusy) return;
+    setMemberBusy(true); setMemberSheet(null);
+    try {
+      await updateDoc(doc(db, 'groups', activeGroup.id), { admins: make ? arrayUnion(uid) : arrayRemove(uid) });
+      showToast(fmtN(make ? ga[5] : ga[6], name));
+    } catch (e) { failToast(e); } finally { setMemberBusy(false); }
+  };
+  const kickMember = async (uid: string, name: string) => {
+    if (memberBusy) return;
+    setMemberBusy(true);
+    try {
+      const part = activeGroup.participants.find(p => p.id === uid && !p.isAI);
+      const patch: Record<string, any> = { memberIds: arrayRemove(uid) };
+      if (part) patch.participants = arrayRemove(part);
+      if ((activeGroup.admins || []).includes(uid)) patch.admins = arrayRemove(uid);
+      await updateDoc(doc(db, 'groups', activeGroup.id), patch);
+      showToast(fmtN(ga[7], name));
+    } catch (e) { failToast(e); } finally { setMemberBusy(false); }
+  };
+  const askKick = (uid: string, name: string) => {
+    setMemberSheet(null);
+    setConfirmModal({
+      open: true, title: fmtN(ga[3], name), message: fmtN(ga[4], name), confirmLabel: ga[2], isDestructive: true,
+      onConfirm: () => { setConfirmModal(prev => ({ ...prev, open: false })); void kickMember(uid, name); },
+    });
+  };
   const aiPolicy: AiPolicy = activeGroup.aiPolicy === 'members' ? 'members' : 'admin';
 
-  // Admin mengganti aturan pengelolaan AI
-  const handleChangePolicy = (next: AiPolicy) => {
-    if (!isAdmin || next === aiPolicy) return;
+  // Siapa yang boleh mengubah info grup (foto, sampul, nama, deskripsi). Default: semua anggota.
+  const gi = groupInfoText(lang);
+  const infoPolicy: 'admin' | 'members' = activeGroup.infoPolicy === 'admin' ? 'admin' : 'members';
+  const canEditInfo = isAdmin || infoPolicy === 'members';
+  const [infoSheet, setInfoSheet] = useState(false);
+  const saveInfoPolicy = async (v: 'admin' | 'members') => {
+    setInfoSheet(false);
+    if (!isAdmin || v === infoPolicy) return;
+    try {
+      await updateDoc(doc(db, 'groups', activeGroup.id), { infoPolicy: v });
+      showToast(gi[6]);
+    } catch (e) { console.error(e); showToast(gi[7]); }
+  };
+
+  // Kelola AI: popup. Disimpan ke dokumen grup (aiPolicy + siapa yang memakai kredit pembuat)
+  const [aiSheet, setAiSheet] = useState(false);
+  const sheetValue: AiSheetValue = {
+    aiPolicy,
+    creditMode: activeGroup.creditMode === 'selected' ? 'selected' : 'all',
+    creditUsers: Array.isArray(activeGroup.creditUsers) ? activeGroup.creditUsers : [],
+  };
+  const saveAiSheet = (v: AiSheetValue) => {
+    if (!isAdmin) return;
     let settled = false;
     const done = (res: { success: boolean; message?: string }) => {
       if (settled) return;
@@ -259,13 +321,13 @@ export const GroupProfilePage: React.FC<GroupProfilePageProps> = ({
       showToast(res.success ? tx.policyOk : (res.message || tx.policyFail));
     };
     window.dispatchEvent(new CustomEvent('group-ai-policy-updated', {
-      detail: { id: activeGroup.id, aiPolicy: next, done },
+      detail: { id: activeGroup.id, aiPolicy: v.aiPolicy, creditMode: v.creditMode, creditUsers: v.creditUsers, done },
     }));
     setTimeout(() => done({ success: false }), 6000);
   };
 
   const handleLeaveOrDelete = () => {
-    if (isAdmin) {
+    if (isCreator) {
       setConfirmModal({
         open: true,
         title: tx.delTitle,
@@ -365,17 +427,17 @@ export const GroupProfilePage: React.FC<GroupProfilePageProps> = ({
           avatar={groupAvatar}
           coverHeight={240}
           onAvatarClick={() => setShowFullAvatar(true)}
-          onCameraClick={() => setShowMenu(true)}
+          onCameraClick={canEditInfo ? () => setShowMenu(true) : undefined}
           topLeft={
             <button onClick={onBack} aria-label={tx.back} className={heroBtn}>
               <ArrowLeft size={22} strokeWidth={2.5} />
             </button>
           }
-          topRight={
+          topRight={canEditInfo ? (
             <button onClick={() => setShowCoverMenu(true)} aria-label={tx.menu} className={heroBtn}>
               <MoreHorizontal size={22} strokeWidth={2.5} />
             </button>
-          }
+          ) : undefined}
           below={
             activeGroup.description ? (
               <p className="mt-4 text-left text-[14px] italic text-[var(--text)]/60 leading-relaxed break-words">
@@ -446,47 +508,30 @@ export const GroupProfilePage: React.FC<GroupProfilePageProps> = ({
           )}
         </div>
 
-        {/* Pengelolaan AI */}
-        <div className="py-5 border-b border-[var(--bd)]/10 px-5">
-          <h3 className="text-[14px] font-semibold text-[var(--text)]/70 mb-1">{tx.aiMgmt}</h3>
-          <p className="text-[12.5px] text-[var(--text)]/45 leading-relaxed mb-3">
-            {isAdmin
-              ? tx.aiAdminHint
-              : tx.aiMemberHint}
-          </p>
-          <div className="flex flex-col gap-2.5">
-            {AI_POLICY_OPTIONS.filter(opt => isAdmin || opt.id === aiPolicy).map(opt => {
-              const selected = aiPolicy === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  disabled={!isAdmin}
-                  onClick={() => handleChangePolicy(opt.id)}
-                  className={cn(
-                    'w-full text-left rounded-2xl border p-4 flex items-start gap-3.5 transition-all [-webkit-tap-highlight-color:transparent]',
-                    isAdmin && 'active:scale-[0.99]',
-                    selected ? 'border-[var(--text)] bg-[var(--sf)]' : 'border-[var(--bd)] bg-transparent'
-                  )}
-                >
-                  {isAdmin && (
-                    <span
-                      className={cn(
-                        'mt-0.5 w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors',
-                        selected ? 'border-[var(--text)]' : 'border-[var(--text)]/25'
-                      )}
-                    >
-                      {selected && <span className="w-2.5 h-2.5 rounded-full bg-[var(--text)]" />}
-                    </span>
-                  )}
-                  <span className="min-w-0">
-                    <span className="block text-[15px] font-semibold text-[var(--text)]">{opt.title}</span>
-                    <span className="block mt-1 text-[13px] leading-relaxed text-[var(--text)]/55">{opt.desc}</span>
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+        {/* Kelola AI: satu baris, buka popup (Admin / Anggota + siapa yang boleh memakai kredit pembuat) */}
+        <div className="py-4 border-b border-[var(--bd)]/10 px-5">
+          <button
+            type="button"
+            onClick={() => setAiSheet(true)}
+            className="w-full flex items-center gap-3 rounded-2xl bg-[var(--sf)] border border-[var(--bd)]/30 px-4 py-3.5 text-left active:scale-[0.99] transition-transform [-webkit-tap-highlight-color:transparent]"
+          >
+            <span className="flex-1 min-w-0">
+              <span className="block text-[15px] font-semibold text-[var(--text)]">{tx.aiMgmt}</span>
+              <span className="block mt-0.5 text-[13px] text-[var(--text)]/50 truncate">{aiSummary(lang, sheetValue, tx.polAdmin, tx.polMembers)}</span>
+            </span>
+            <ChevronRight size={20} className="text-[var(--text)]/35 shrink-0" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setInfoSheet(true)}
+            className="mt-3 w-full flex items-center gap-3 rounded-2xl bg-[var(--sf)] border border-[var(--bd)]/30 px-4 py-3.5 text-left active:scale-[0.99] transition-transform [-webkit-tap-highlight-color:transparent]"
+          >
+            <span className="flex-1 min-w-0">
+              <span className="block text-[15px] font-semibold text-[var(--text)]">{gi[0]}</span>
+              <span className="block mt-0.5 text-[13px] text-[var(--text)]/50 truncate">{infoPolicy === 'admin' ? gi[1] : gi[2]}</span>
+            </span>
+            <ChevronRight size={20} className="text-[var(--text)]/35 shrink-0" />
+          </button>
         </div>
 
         {/* Daftar anggota */}
@@ -506,7 +551,7 @@ export const GroupProfilePage: React.FC<GroupProfilePageProps> = ({
                   const name = p?.name?.trim() || u.name;
                   const avatar = p && p.avatar !== undefined ? p.avatar : u.avatar;
                   return (
-                    <div key={u.id} className="flex items-center gap-4 px-5 py-3 hover:bg-[var(--sf)]/50 transition-colors cursor-pointer">
+                    <div key={u.id} onClick={() => setMemberSheet({ id: u.id, name })} className="flex items-center gap-4 px-5 py-3 hover:bg-[var(--sf)]/50 transition-colors cursor-pointer [-webkit-tap-highlight-color:transparent]">
                       <div className="w-12 h-12 bg-[var(--text)] rounded-full flex items-center justify-center text-[var(--bg)] text-[18px] font-bold shrink-0 overflow-hidden">
                         {avatar
                           ? <img src={avatar} alt={name} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
@@ -515,7 +560,7 @@ export const GroupProfilePage: React.FC<GroupProfilePageProps> = ({
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2">
                           <p className="text-[15px] font-bold text-[var(--text)] truncate">{name}</p>
-                          {activeGroup.createdBy === u.id && <span className="px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-wider bg-[var(--ac)] text-[var(--at)]">{tx.adminBadge}</span>}
+                          {isGroupAdmin(activeGroup, u.id) && <span className="px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-wider bg-[var(--ac)] text-[var(--at)]">{tx.adminBadge}</span>}
                         </div>
                       </div>
                     </div>
@@ -549,7 +594,7 @@ export const GroupProfilePage: React.FC<GroupProfilePageProps> = ({
               onClick={handleLeaveOrDelete}
               className="w-full flex items-center gap-3 px-5 py-4 bg-[var(--sf)] hover:bg-[var(--bd)]/20 text-[var(--text)] rounded-full font-bold transition-all active:scale-[0.98] justify-center border border-[var(--bd)]/15 shadow-sm"
             >
-              {isAdmin ? (
+              {isCreator ? (
                 <>
                   <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                     <polyline points="3 6 5 6 21 6"/>
@@ -732,7 +777,7 @@ export const GroupProfilePage: React.FC<GroupProfilePageProps> = ({
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }} className="fixed inset-0 z-[200] bg-black flex flex-col">
             <div className="px-4 py-4 flex items-center justify-between bg-gradient-to-b from-black/60 to-transparent absolute top-0 w-full z-10">
               <button onClick={() => setShowFullAvatar(false)} className="w-10 h-10 flex items-center justify-center rounded-full bg-black/40 text-white hover:bg-white/20 transition-colors backdrop-blur-md"><ArrowLeft size={24} strokeWidth={2.5} /></button>
-              <button onClick={() => { setShowFullAvatar(false); setShowMenu(true); }} className="w-10 h-10 flex items-center justify-center rounded-full bg-black/40 text-white hover:bg-white/20 transition-colors backdrop-blur-md"><Edit2 size={20} strokeWidth={2.5} /></button>
+              <button style={canEditInfo ? undefined : { display: 'none' }} onClick={() => { setShowFullAvatar(false); setShowMenu(true); }} className="w-10 h-10 flex items-center justify-center rounded-full bg-black/40 text-white hover:bg-white/20 transition-colors backdrop-blur-md"><Edit2 size={20} strokeWidth={2.5} /></button>
             </div>
             <div className="flex-1 flex items-center justify-center overflow-hidden pt-16 pb-8 px-2">
               {groupAvatar
@@ -765,6 +810,91 @@ export const GroupProfilePage: React.FC<GroupProfilePageProps> = ({
             </motion.div>
           </motion.div>
         )}
+      </AnimatePresence>
+
+      <GroupAiSheet
+        open={aiSheet}
+        onClose={() => setAiSheet(false)}
+        lang={lang}
+        title={tx.aiMgmt}
+        polAdmin={tx.polAdmin}
+        polMembers={tx.polMembers}
+        saveLabel={tx.save}
+        cancelLabel={tx.cancel}
+        canEdit={isAdmin}
+        value={sheetValue}
+        members={users.filter(u => u.id !== activeGroup.createdBy).map(u => { const p = getProfile(u.id); return { id: u.id, name: p?.name?.trim() || u.name, avatar: p && p.avatar !== undefined ? p.avatar : u.avatar }; })}
+        onSave={saveAiSheet}
+      />
+
+      <AnimatePresence>
+        {infoSheet && (
+          <>
+            <motion.div key="is-bg" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setInfoSheet(false)} className="fixed inset-0 bg-black/60 z-[300]" />
+            <motion.div key="is" initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }} transition={{ type: 'spring', bounce: 0, duration: 0.32 }} className="fixed bottom-0 left-0 right-0 z-[301] bg-[var(--bg)] rounded-t-[26px] border-t border-[var(--bd)]/20 px-5 pt-3" style={{ paddingBottom: 'max(20px, env(safe-area-inset-bottom))' }}>
+              <div className="w-12 h-1.5 bg-[var(--bd)]/30 rounded-full mx-auto mb-4" />
+              <h3 className="text-[18px] font-bold text-[var(--text)] mb-3">{gi[0]}</h3>
+              <div className="flex flex-col gap-2.5">
+                {(['admin', 'members'] as const).map(id => (
+                  <button key={id} type="button" disabled={!isAdmin} onClick={() => void saveInfoPolicy(id)}
+                    className={cn('w-full text-left rounded-2xl border p-4 flex items-start gap-3.5 transition-colors [-webkit-tap-highlight-color:transparent]', infoPolicy === id ? 'border-[var(--text)] bg-[var(--sf)]' : 'border-[var(--bd)]/40')}>
+                    <span className={cn('mt-0.5 w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0', infoPolicy === id ? 'border-[var(--text)]' : 'border-[var(--text)]/25')}>
+                      {infoPolicy === id && <span className="w-2.5 h-2.5 rounded-full bg-[var(--text)]" />}
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-[15px] font-semibold text-[var(--text)]">{id === 'admin' ? gi[1] : gi[2]}</span>
+                      <span className="block mt-1 text-[13px] leading-relaxed text-[var(--text)]/55">{id === 'admin' ? gi[3] : gi[4]}</span>
+                    </span>
+                  </button>
+                ))}
+                <button onClick={() => setInfoSheet(false)} className="w-full mt-1 py-3.5 text-[var(--text)]/60 font-bold rounded-2xl text-[15px]">{gi[8]}</button>
+              </div>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {memberSheet && (() => {
+          const mid = memberSheet.id;
+          const mp = getProfile(mid);
+          const mu = users.find(x => x.id === mid);
+          const mName = mp?.name?.trim() || mu?.name || memberSheet.name;
+          const mAvatar = mp && mp.avatar !== undefined ? mp.avatar : mu?.avatar;
+          const by = typeof mp?.birthYear === 'number' ? mp.birthYear : null;
+          const age = by && by >= 1900 && by <= new Date().getFullYear() ? new Date().getFullYear() - by : null;
+          const canManage = isAdmin && mid !== myUid && mid !== activeGroup.createdBy;
+          const btn = 'w-full flex items-center justify-center px-4 py-3.5 bg-[var(--sf)] active:scale-[0.99] rounded-2xl transition-transform font-bold text-[15px]';
+          return (
+          <>
+            <motion.div key="ms-bg" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setMemberSheet(null)} className="fixed inset-0 bg-black/60 z-[200]" />
+            <motion.div key="ms" initial={{ opacity: 0, y: 100 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 100 }} transition={{ type: 'spring', bounce: 0, duration: 0.3 }} className="fixed bottom-0 left-0 right-0 bg-[var(--bg)] rounded-t-[28px] z-[201] px-5 pt-3 border-t border-[var(--bd)]/10" style={{ paddingBottom: 'max(24px, env(safe-area-inset-bottom))' }}>
+              <div className="w-12 h-1.5 bg-[var(--bd)]/20 rounded-full mx-auto mb-5" />
+              <div className="flex flex-col items-center text-center mb-5">
+                <div className="w-28 h-28 rounded-full bg-[var(--text)] text-[var(--bg)] flex items-center justify-center text-[44px] font-bold overflow-hidden shrink-0">
+                  {mAvatar
+                    ? <img src={mAvatar} alt={mName} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+                    : (mName?.[0] || '?').toUpperCase()}
+                </div>
+                <div className="mt-4 flex items-center gap-2 max-w-full">
+                  <h3 className="text-[22px] font-bold text-[var(--text)] truncate">{mName}</h3>
+                  {isGroupAdmin(activeGroup, mid) && <span className="px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-wider bg-[var(--ac)] text-[var(--at)] shrink-0">{tx.adminBadge}</span>}
+                </div>
+                {age !== null && <p className="mt-1 text-[14px] text-[var(--text)]/55 font-medium">{gi[5].split('{n}').join(String(age))}</p>}
+              </div>
+              <div className="flex flex-col gap-2">
+                {canManage && ((activeGroup.admins || []).includes(mid) ? (
+                  <button onClick={() => setMemberAdmin(mid, mName, false)} className={cn(btn, 'text-[var(--text)]')}>{ga[1]}</button>
+                ) : (
+                  <button onClick={() => setMemberAdmin(mid, mName, true)} className={cn(btn, 'text-[var(--text)]')}>{ga[0]}</button>
+                ))}
+                {canManage && <button onClick={() => askKick(mid, mName)} className={cn(btn, 'text-red-500')}>{ga[2]}</button>}
+                <button onClick={() => setMemberSheet(null)} className="w-full mt-1 py-3.5 text-[var(--text)]/60 font-bold rounded-2xl text-[15px]">{gi[8]}</button>
+              </div>
+            </motion.div>
+          </>
+          );
+        })()}
       </AnimatePresence>
 
       <AnimatePresence>

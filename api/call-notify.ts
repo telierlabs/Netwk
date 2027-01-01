@@ -92,7 +92,9 @@ async function handleMissed(uid: string, groupId: string, callId: string, res: V
   }
   if (!entries.length) return res.status(200).json({ sent: 0 });
 
-  const r = await getMessaging().sendEachForMulticast({
+  let r: Awaited<ReturnType<ReturnType<typeof getMessaging>['sendEachForMulticast']>>;
+  try {
+  r = await getMessaging().sendEachForMulticast({
     tokens: entries.map(e => e.token),
     notification: { title: String(group.title || 'Grup'), body: `Panggilan tak terjawab dari ${callerName}` },
     data: { type: 'missed', groupId },
@@ -106,6 +108,12 @@ async function handleMissed(uid: string, groupId: string, callId: string, res: V
       },
     },
   });
+  } catch (e) {
+    // push gagal terkirim sama sekali → buka tanda "sudah dikirim" supaya percobaan berikutnya masih bisa mengirim
+    console.error('missed push gagal', (e as any)?.message);
+    await logRef.update({ missedPushed: false }).catch(() => {});
+    return res.status(200).json({ sent: 0, reason: 'push-failed' });
+  }
   const cleanup: Promise<unknown>[] = [];
   r.responses.forEach((x, i) => { if (!x.success && DEAD.has(x.error?.code || '')) cleanup.push(entries[i].ref.delete()); });
   await Promise.all(cleanup);

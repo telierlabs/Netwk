@@ -6,7 +6,7 @@
 import React, { memo, useEffect, useRef, useState } from 'react';
 import { useT } from '../../../../lib/i18n';
 import { useAgentActions } from '../../../../lib/agentActions';
-import { AGENT_TXT } from '../../../../lib/agentStatus';
+import { agentTxt } from '../../../../lib/agentStatus';
 import type { AgentLoadState } from '../../../../lib/agentLoadStore';
 import { LOADING_CSS } from './LoadingIcons';
 import { Chevron, FlowSheet } from './FlowSheet';
@@ -14,7 +14,7 @@ import { AgentLogo } from './AgentBrand';
 
 export const AgentLoadingRow = memo(({ state }: { state: AgentLoadState }) => {
   const { lang } = useT();
-  const tx = AGENT_TXT[lang === 'en' ? 'en' : 'id'];
+  const tx = agentTxt(lang);
   const items = useAgentActions();
   const waiting = items.some(i => i.chatId === state.key && i.status === 'pending');
   const [open, setOpen] = useState(false);

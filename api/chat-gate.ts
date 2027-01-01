@@ -32,7 +32,7 @@ const SALDO_AKTIF = true; // false = MODE UKUR: tidak menolak siapa pun (harus s
 // ══════════════ PAKET & WALLET (SAMA DENGAN api/ai.ts) ══════════════
 type PlanId = 'free' | 'lite' | 'plus' | 'pro';
 const TEST_BUDGET = 0.02;
-const FREE_CREDIT = 0.03;
+const FREE_CREDIT = 0.09;
 const WEEKLY_BUDGET: Record<string, number> = { lite: 5.52, plus: 8.14, pro: 12.39 };
 const MEDIA_DAILY: Record<string, number> = { lite: 0.1076, plus: 0.1666, pro: 0.2204 };
 const RESERVE_FRACTION = 0.1;
@@ -64,6 +64,24 @@ async function loadSub(uid: string): Promise<Sub> {
   return out;
 }
 
+// ── AI GRUP: kalau aturan "Kelola AI" grup = 'admin' (bawaan), jatah AI anggota ditagihkan ke PEMBUAT grup.
+// Server membaca grup dari Firestore (bukan dari klien): pemanggil harus anggota grup, aturan & pembuat dibaca dari dokumen grup.
+// Mengembalikan uid pembuat kalau tagihan harus ke pembuat, kalau tidak ''.
+export async function groupPayer(uid: string, gid: string): Promise<string> {
+  if (!gid || gid.length > 128 || gid.includes('/')) return '';
+  try {
+    const d: any = (await db.doc(`groups/${gid}`).get()).data();
+    if (!d) return '';
+    const members: string[] = Array.isArray(d.memberIds) ? d.memberIds : [];
+    if (!members.includes(uid)) return '';
+    if (d.aiPolicy === 'members') return '';
+    // Mode Admin: pembuat bisa membatasi siapa yang boleh memakai kreditnya (creditMode 'selected' + creditUsers)
+    if (d.creditMode === 'selected' && !(Array.isArray(d.creditUsers) && d.creditUsers.includes(uid))) return '';
+    const c = typeof d.createdBy === 'string' ? d.createdBy : '';
+    return c && c !== uid && members.includes(c) ? c : '';
+  } catch { return ''; }
+}
+
 const emptyDay = (d: string) => ({ d, media: 0, premium: 0, img: 0, vid: 0, voice: 0 });
 
 // Jatah gratis HARIAN yang dipakai user berlangganan setelah jatah langganannya habis. Disimpan terpisah di wallet.fr, reset tiap hari 00.00 WIB.
@@ -89,7 +107,7 @@ function rollWallet(w: any, sub: Sub, now: number): any {
   }
   const today = wibDay();
   if (!o.day || o.day.d !== today) {
-    // paket gratis: jatah $0.03 dan batas gambar dimulai lagi tiap hari (00.00 WIB), sisa kemarin hangus
+    // paket gratis: jatah $0.09 dan batas gambar dimulai lagi tiap hari (00.00 WIB), sisa kemarin hangus
     if (sub.plan === 'free') { o.spent = 0; o.mediaSpent = 0; o.tot = { img: 0, vid: 0, voice: 0 }; }
     o.day = emptyDay(today);
   }
@@ -128,14 +146,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const sub = await loadSub(uid);
 
     // 3) Cek saldo & catat tiket secara atomik (aman walau user buka banyak tab / tekan kirim berkali-kali)
-    const ref = db.doc(`wallet/${uid}`);
+    //    Dibuat sebagai fungsi supaya bisa dijalankan untuk dompet pembuat grup (mode "Admin") lalu jatuh ke dompet sendiri.
     const today = wibDay();
-    const result: any = await db.runTransaction(async (tx) => {
+    const gateTx = (wUid: string, sub: Sub, touch: boolean): Promise<any> => { const ref = db.doc(`wallet/${wUid}`); return db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
       const now = Date.now();
       const o = rollWallet(snap.data(), sub, now);
       let p = pools(o, now);
-      // jatah langganan habis → pakai jatah gratis harian ($0.03/hari, reset 00.00 WIB)
+      // jatah langganan habis → pakai jatah gratis harian ($0.09/hari, reset 00.00 WIB)
       let fbk = false;
       if (SALDO_AKTIF && sub.plan !== 'free' && p.avail <= 0.0003) {
         const v = freeView(o);
@@ -154,9 +172,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         .slice(0, 7);
       o.tickets = Object.fromEntries(alive);
 
-      const first = o.lastActiveDay !== today; // pesan pertama user hari ini (untuk hitungan user aktif di dasbor)
-      o.lastActiveDay = today;
-      o.lastSeen = now;
+      const first = touch && o.lastActiveDay !== today; // pesan pertama user hari ini (untuk hitungan user aktif di dasbor)
+      if (touch) { o.lastActiveDay = today; o.lastSeen = now; }
 
       if (SALDO_AKTIF && p.avail <= 0.0003) {
         tx.set(ref, o); // saldo habis: tetap simpan paket terbaru supaya tampilan di app akurat
@@ -168,7 +185,29 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       o.updatedAt = now;
       tx.set(ref, o);
       return { ok: true, used: pct, limit: 100, pct, ticket, first, eff: fbk ? 'free' : sub.plan, fallback: fbk };
-    });
+    }); };
+
+    let result: any = null;
+    const gid = String(req.headers['x-cylen-group'] || '').trim();
+    const payer = gid ? await groupPayer(uid, gid) : '';
+    if (payer) {
+      // dompet pembuat dipakai selama masih ada saldo; jatah pembuat tidak pernah dilewati (gateTx menolak kalau habis)
+      const r = await gateTx(payer, await loadSub(payer), false);
+      if (r.ok) {
+        // pesan ini milik anggota: tandai "aktif hari ini" di dompet anggota
+        let first = false;
+        try {
+          const cref = db.doc(`wallet/${uid}`);
+          await db.runTransaction(async (tx) => {
+            const o: any = (await tx.get(cref)).data() || {};
+            first = o.lastActiveDay !== today;
+            tx.set(cref, first ? { lastActiveDay: today, lastSeen: Date.now() } : { lastSeen: Date.now() }, { merge: true });
+          });
+        } catch { /* hanya statistik */ }
+        result = { ...r, first, viaGroup: true };
+      }
+    }
+    if (!result) result = await gateTx(uid, sub, true); // bukan grup / mode Anggota / jatah pembuat habis → jatah sendiri
 
     // statistik untuk dasbor + total pesan per user (dicoba ulang 3x; gagal mencatat tidak mengganggu user, tapi jejaknya disimpan di auditFail)
     try {

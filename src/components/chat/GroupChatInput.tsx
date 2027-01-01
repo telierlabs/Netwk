@@ -1,4 +1,6 @@
 import React, { useRef, useState, useCallback, useEffect, useLayoutEffect } from 'react';
+import { agentT } from '../../lib/agentText';
+import { speechLang } from '../../lib/speechLang';
 import { motion, AnimatePresence } from 'motion/react';
 import { X, FileText, Maximize2, ArrowLeft, Trash2 } from 'lucide-react';
 import { cn } from '../../lib/utils';
@@ -342,7 +344,7 @@ export const GroupChatInput: React.FC<GroupChatInputProps> = ({
     const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
     if (!SR) { alert(tx.noVoice); return; }
     const rec = new SR();
-    rec.lang = 'id-ID'; rec.continuous = false; rec.interimResults = true;
+    rec.lang = speechLang(lang); rec.continuous = false; rec.interimResults = true;
     rec.onstart = () => setIsListening(true);
     rec.onresult = (e: any) => {
       const t = Array.from(e.results).map((r: any) => r[0].transcript).join('');
@@ -355,7 +357,7 @@ export const GroupChatInput: React.FC<GroupChatInputProps> = ({
     rec.onerror = () => { setIsListening(false); setVoiceText(''); };
     recognitionRef.current = rec;
     rec.start();
-  }, [setInputText, tx]);
+  }, [setInputText, tx, lang]);
 
   const stopListening = useCallback(() => { recognitionRef.current?.stop(); setIsListening(false); setVoiceText(''); }, []);
   useEffect(() => () => recognitionRef.current?.stop(), []);
@@ -418,7 +420,7 @@ export const GroupChatInput: React.FC<GroupChatInputProps> = ({
       });
     }))).then(list => {
       const newFiles = list.filter(Boolean);
-      if (tooBig) alert(document.documentElement.lang && document.documentElement.lang !== 'id' ? 'File too large for a group (max ~8 MB documents, ~280 KB videos). Photos are shrunk automatically.' : 'File terlalu besar untuk grup (maks ~8 MB dokumen, ~280 KB video). Foto otomatis dikecilkan.');
+      if (tooBig) alert(lang === 'id' ? 'File terlalu besar untuk grup (maks ~8 MB dokumen, ~280 KB video). Foto otomatis dikecilkan.' : agentT(lang, 'File too large for a group (max ~8 MB documents, ~280 KB videos). Photos are shrunk automatically.'));
       setAttachedFiles(prev => [...prev, ...newFiles].slice(0, MAX_FILES));
     });
   }, [attachedFiles.length]);

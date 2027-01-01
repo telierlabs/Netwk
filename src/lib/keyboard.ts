@@ -62,7 +62,53 @@ function enableNativePush(): () => void {
   root.style.setProperty('--kb', '0px');
   // bersihkan sisa transform dari mode lift (kalau ada)
   document.querySelectorAll<HTMLElement>('[data-kb-lift]').forEach(el => { el.style.transform = ''; el.style.willChange = ''; });
-  return () => {};
+  return trackKeyboardForLogo();
+}
+
+// ── Logo layar kosong mengecil waktu keyboard naik, membesar lagi waktu keyboard turun ──
+// Hanya menyalakan/mematikan satu atribut di <html> (data-kb-open). Animasinya CSS (properti `scale`,
+// jalan di GPU, tidak menghitung ulang tata letak), jadi ringan dan mulus.
+function trackKeyboardForLogo(): () => void {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return () => {};
+  const touch = window.matchMedia?.('(pointer: coarse)').matches;
+  if (!touch) return () => {}; // desktop tidak punya keyboard layar
+  const root = document.documentElement;
+  let baseH = window.innerHeight;
+  let offTimer: ReturnType<typeof setTimeout> | undefined;
+  const isChatField = (t: EventTarget | null) => t instanceof Element && !!t.closest('[data-kb-smooth]');
+  const on = () => { if (offTimer) clearTimeout(offTimer); root.setAttribute('data-kb-open', '1'); };
+  const off = () => { if (offTimer) clearTimeout(offTimer); root.removeAttribute('data-kb-open'); };
+  const onFocusIn = (e: FocusEvent) => { if (isChatField(e.target)) on(); };
+  const onFocusOut = (e: FocusEvent) => {
+    if (!isChatField(e.target)) return;
+    // jeda singkat: pindah antar kolom ketik tidak membuat logo berkedip
+    if (offTimer) clearTimeout(offTimer);
+    offTimer = setTimeout(() => { if (!isChatField(document.activeElement)) off(); }, 60);
+  };
+  const onResize = () => {
+    const h = window.innerHeight;
+    if (h > baseH) baseH = h; // tinggi layar penuh = tanpa keyboard
+    const kbShown = h < baseH - 120;
+    if (!kbShown && root.hasAttribute('data-kb-open')) off();            // keyboard ditutup tanpa blur (tombol Back)
+    else if (kbShown && isChatField(document.activeElement)) on();
+  };
+  const onOrient = () => { baseH = window.innerHeight; };
+  const onHide = () => { if (document.hidden) off(); };
+  document.addEventListener('focusin', onFocusIn);
+  document.addEventListener('focusout', onFocusOut);
+  window.addEventListener('resize', onResize);
+  window.addEventListener('orientationchange', onOrient);
+  document.addEventListener('visibilitychange', onHide);
+  window.addEventListener('pagehide', off);
+  return () => {
+    document.removeEventListener('focusin', onFocusIn);
+    document.removeEventListener('focusout', onFocusOut);
+    window.removeEventListener('resize', onResize);
+    window.removeEventListener('orientationchange', onOrient);
+    document.removeEventListener('visibilitychange', onHide);
+    window.removeEventListener('pagehide', off);
+    off();
+  };
 }
 
 export function initSmoothKeyboard(): () => void {

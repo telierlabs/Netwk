@@ -1,5 +1,6 @@
 // Simpan sebagai: src/lib/agent.ts  (GANTI isi file lama)
 // Sisi browser untuk fitur Agent: sambung / putuskan app, cek status, jalankan aksi, dan format perintah buat AI.
+import { agentT } from './agentText';
 import { auth } from './firebase';
 
 export type AgentToolkit = 'github' | 'gmail' | 'googledrive' | 'googledocs' | 'googlesheets' | 'googlecalendar' | 'notion' | 'canva' | 'googleslides' | 'slack' | 'outlook' | 'youtube' | 'instagram' | 'tiktok' | 'whatsapp' | 'excel' | 'microsoft_word' | 'microsoft_powerpoint' | 'vercel' | 'netlify_mcp' | 'figma' | 'discord' | 'reddit';
@@ -421,20 +422,77 @@ export const agentIsRisky = (tool: string) => !!AGENT_TOOLS.find(t => t.name ===
 // Ringkasan aksi buat dialog persetujuan
 // Bahasa aktif: pakai parameter `lang` kalau dikirim (disarankan: profile.lang dari pemanggil),
 // kalau tidak, coba baca dari profil yang tersimpan di perangkat. Default Indonesia.
-function currentLang(): 'id' | 'en' {
+function currentLang(): string {
   try {
     const uid = auth.currentUser?.uid;
     if (uid) {
       const raw = localStorage.getItem(`cylen_profile_${uid}`);
-      if (raw && JSON.parse(raw)?.lang === 'en') return 'en';
+      { const l = raw && JSON.parse(raw)?.lang; if (l && typeof l === 'string') return l; }
     }
   } catch { /* abaikan */ }
   return 'id';
 }
 
+// Ringkasan aksi untuk bahasa selain Indonesia/Inggris: judul + label diterjemahkan lewat agentT, isi (email, judul, dll) tetap milik user.
+type Spec = { h: string; hv?: (a: any) => Record<string, string>; lines?: Array<[string, (a: any) => string]>; body?: (a: any) => string };
+const cut = (v: any) => String(v || '').slice(0, 300);
+const OR = (v: any, d: string) => (v ? String(v) : d);
+const repoOf = (a: any) => ({ repo: `${a.owner || '?'}/${a.repo || '?'}` });
+const SPECS: Record<string, Spec> = {
+  GMAIL_SEND_EMAIL: { h: 'Send an email to {to}', hv: a => ({ to: OR(a.recipient_email, '?') }), lines: [['Subject', a => OR(a.subject, '-')]], body: a => cut(a.body) },
+  GITHUB_CREATE_AN_ISSUE: { h: 'Create an issue in {repo}', hv: repoOf, lines: [['Title', a => OR(a.title, '-')]] },
+  GITHUB_MERGE_A_PULL_REQUEST: { h: 'Merge pull request #{n}', hv: a => ({ n: OR(a.pull_number, '?') }), lines: [['Repository', a => `${a.owner || '?'}/${a.repo || '?'}`]] },
+  GITHUB_CREATE_A_PULL_REQUEST: { h: 'Create a pull request in {repo}', hv: repoOf, lines: [['Title', a => OR(a.title, '-')], ['', a => `${a.head || '?'} → ${a.base || '?'}`]] },
+  GITHUB_CREATE_AN_ISSUE_COMMENT: { h: 'Comment on #{n} in {repo}', hv: a => ({ n: OR(a.issue_number, '?'), ...repoOf(a) }), body: a => cut(a.body) },
+  GITHUB_CREATE_A_REFERENCE: { h: 'Create a branch in {repo}', hv: repoOf, lines: [['Ref', a => OR(a.ref, '-')]] },
+  SLACK_SEND_MESSAGE: { h: 'Send a Slack message', lines: [['Channel', a => OR(a.channel, '?')]], body: a => cut(a.text) },
+  OUTLOOK_SEND_EMAIL: { h: 'Send an Outlook email to {to}', hv: a => ({ to: OR(a.to_email || a.recipient_email, '?') }), lines: [['Subject', a => OR(a.subject, '-')]], body: a => cut(a.body) },
+  OUTLOOK_CALENDAR_CREATE_EVENT: { h: 'Create an Outlook calendar event', lines: [['Title', a => OR(a.subject, '-')], ['Start', a => OR(a.start_datetime, '-')], ['End', a => OR(a.end_datetime, '-')]] },
+  REDDIT_CREATE_REDDIT_POST: { h: 'Create a Reddit post in r/{sub}', hv: a => ({ sub: OR(a.subreddit, '?') }), lines: [['Title', a => OR(a.title, '-')]], body: a => cut(a.text) },
+  REDDIT_POST_REDDIT_COMMENT: { h: 'Post a Reddit comment', body: a => cut(a.text) },
+  INSTAGRAM_POST_IG_COMMENT_REPLIES: { h: 'Reply to an Instagram comment', body: a => cut(a.message) },
+  INSTAGRAM_POST_IG_USER_MEDIA_PUBLISH: { h: 'Publish a post on Instagram', lines: [['Container', a => OR(a.creation_id, '-')]] },
+  WHATSAPP_SEND_MESSAGE: { h: 'Send a WhatsApp message to {to}', hv: a => ({ to: OR(a.to_number, '?') }), body: a => cut(a.text) },
+  YOUTUBE_CREATE_COMMENT_REPLY: { h: 'Reply to a YouTube comment', body: a => cut(a.textOriginal || a.text) },
+  GOOGLESLIDES_PRESENTATIONS_COPY_FROM_TEMPLATE: { h: 'Create a presentation from a template', lines: [['Title', a => OR(a.new_title, '-')]] },
+  GOOGLECALENDAR_CREATE_EVENT: { h: 'Create a calendar event', lines: [['Title', a => OR(a.summary, '-')], ['Start', a => OR(a.start_datetime, '-')]] },
+  NOTION_CREATE_NOTION_PAGE: { h: 'Create a Notion page', lines: [['Title', a => OR(a.title, '-')]] },
+  CANVA_POST_DESIGNS: { h: 'Create a Canva design', lines: [['Title', a => OR(a.title, '-')]] },
+  GOOGLEDOCS_CREATE_DOCUMENT: { h: 'Create a Google Doc', lines: [['Title', a => OR(a.title, '-')]] },
+  GOOGLESHEETS_CREATE_GOOGLE_SHEET1: { h: 'Create a Google Sheet', lines: [['Title', a => OR(a.title, '-')]] },
+  YOUTUBE_MULTIPART_UPLOAD_VIDEO: { h: 'Upload a video to YouTube', lines: [['Title', a => OR(a.title, '-')], ['Visibility', a => OR(a.privacyStatus, 'private')]] },
+  INSTAGRAM_SEND_TEXT_MESSAGE: { h: 'Send an Instagram DM', body: a => cut(a.text) },
+  OUTLOOK_REPLY_EMAIL: { h: 'Reply to an Outlook email', lines: [['To', a => OR(a.to_email, '')]], body: a => cut(a.comment) },
+  OUTLOOK_FORWARD_MESSAGE: { h: 'Forward an Outlook email', lines: [['To', a => OR(a.to_email, '')]], body: a => cut(a.comment) },
+  WHATSAPP_SEND_TEMPLATE_MESSAGE: { h: 'Send a WhatsApp template to {to}', hv: a => ({ to: OR(a.to_number, '?') }), lines: [['Template', a => OR(a.template_name, '-')]] },
+  EXCEL_UPDATE_RANGE: { h: 'Change cells in Excel', lines: [['Sheet', a => OR(a.worksheet, '-')], ['Range', a => OR(a.address, '-')]] },
+  REDDIT_EDIT_REDDIT_COMMENT_OR_POST: { h: 'Edit a Reddit post / comment', body: a => cut(a.text) },
+  GMAIL_REPLY_TO_THREAD: { h: 'Reply to a Gmail thread', lines: [['To', a => OR(a.recipient_email, '?')]], body: a => cut(a.message_body) },
+  GMAIL_FORWARD_MESSAGE: { h: 'Forward a Gmail message', lines: [['To', a => OR(a.recipient_email, '?')]], body: a => cut(a.message_body) },
+  GITHUB_CREATE_A_WORKFLOW_DISPATCH_EVENT: { h: 'Run a workflow in {repo}', hv: repoOf, lines: [['Workflow', a => OR(a.workflow_id, '-')], ['Branch', a => OR(a.ref, '-')]] },
+  CANVA_POST_DESIGNS_DESIGNID_COMMENTS: { h: 'Comment on a Canva design', body: a => cut(a.message) },
+};
+function describeOther(tool: string, a: any, lang: string): string | null {
+  const sp = SPECS[tool];
+  if (!sp) return null;
+  let head = agentT(lang, sp.h);
+  for (const [k, v] of Object.entries(sp.hv ? sp.hv(a) : {})) head = head.replace(`{${k}}`, v);
+  let out = head;
+  for (const [label, fn] of sp.lines || []) {
+    const v = fn(a);
+    if (!v && label) continue;
+    out += '\n' + (label ? `${agentT(lang, label)}: ${v}` : v);
+  }
+  const b = sp.body ? sp.body(a) : '';
+  if (b) out += '\n\n' + b;
+  return out;
+}
+
 export function describeAgentCall(tool: string, args: Record<string, any>, lang?: string): string {
   const a = args || {};
-  const en = (lang || currentLang()) === 'en';
+  const lg = lang || currentLang();
+  if (lg && lg !== 'id' && lg !== 'en') { const o = describeOther(tool, a, lg); if (o) return o; }
+  const en = !!lg && lg !== 'id';
   if (tool === 'GMAIL_SEND_EMAIL') {
     const body = String(a.body || '').slice(0, 300);
     return en

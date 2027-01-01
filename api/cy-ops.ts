@@ -65,6 +65,32 @@ const sumMap = (target: Record<string, number>, src: any) => {
 let dataCache: { at: number; v: any } | null = null;
 let usersCache: { at: number; v: any } | null = null;
 let heavyCache: { at: number; v: any } | null = null;
+let repCache: { at: number; v: any } | null = null;
+let userRowsCache: { at: number; rows: any[] } | null = null;
+
+// Ringkasan laporan masalah per pelapor (hanya kolom kecil, tanpa foto). Dipakai kolom "Laporan" di daftar user dan tab Laporan.
+async function loadReportMeta() {
+  if (repCache && Date.now() - repCache.at < 30000) return repCache.v;
+  const rows: any[] = [];
+  try {
+    const q = await db.collection('bug_reports').orderBy('createdAt', 'desc').limit(2000).select('uid', 'email', 'name', 'status', 'createdAt').get();
+    q.docs.forEach((d) => rows.push({ id: d.id, ...(d.data() as any) }));
+  } catch { /* koleksi belum ada */ }
+  const byUid: Record<string, { n: number; pending: number; last: number }> = {};
+  const byWho: Record<string, { email: string; name: string; n: number; pending: number; last: number }> = {};
+  for (const r of rows) {
+    const at = r?.createdAt?.toMillis ? r.createdAt.toMillis() : 0;
+    const pend = r.status === 'done' ? 0 : 1;
+    const uid = r.uid && r.uid !== 'anonymous' ? String(r.uid) : '';
+    if (uid) { const x = (byUid[uid] ||= { n: 0, pending: 0, last: 0 }); x.n++; x.pending += pend; x.last = Math.max(x.last, at); }
+    const key = uid || 'e:' + String(r.email || '');
+    const w = (byWho[key] ||= { email: String(r.email || ''), name: String(r.name || ''), n: 0, pending: 0, last: 0 });
+    w.n++; w.pending += pend; w.last = Math.max(w.last, at);
+  }
+  const v = { byUid, who: Object.values(byWho).sort((a, b) => b.n - a.n || b.last - a.last).slice(0, 200), total: rows.length };
+  repCache = { at: Date.now(), v };
+  return v;
+}
 
 async function loadSettings() {
   const s: any = (await db.doc('adminCfg/settings').get()).data() || {};
@@ -330,24 +356,34 @@ async function buildData() {
   // ── per user (seumur hidup) ──
   const usById: Record<string, any> = {};
   for (const u of heavy.us) usById[u.id] = u;
-  const userList = users.list.map((u: any) => {
+  const repMeta = await loadReportMeta();
+  const FEATS = ['chat', 'code', 'doc', 'agent', 'search', 'voice', 'img', 'vid'] as const;
+  const featOfUser = (s: any) => {
+    const f = s.feat || {};
+    return {
+      chat: num(s.msgs), code: num(f.code), doc: num(f.doc), agent: num(f.agent), search: num(f.search),
+      voice: Math.max(num(f.voice), num(s.voice) > 0 ? 1 : 0), img: Math.max(num(f.img), num(s.img)), vid: Math.max(num(f.vid), num(s.vid)),
+    } as Record<string, number>;
+  };
+  const allRows = users.list.map((u: any) => {
     const s = usById[u.uid] || {};
     const r = revByUser[u.uid] || { rev: 0, fee: 0, n: 0 };
     const usd = num(s.cost);
+    const rep = repMeta.byUid[u.uid];
     return {
-      email: u.email, created: u.created, last: u.last, plan: planOf[u.uid] || 'free', subPeriod: subOf[u.uid]?.period || '', subExp: subOf[u.uid]?.exp || 0, subTest: subOf[u.uid]?.test || false,
-      msgs: num(s.msgs), calls: num(s.calls), tokIn: num(s.tokIn), tokOut: num(s.tokOut), tokCached: num(s.tokCached),
-      usd, ai: usd * KURS, testUsd: num(s.costTest), lastChat: Math.max(num(s.lastMsgAt), num(s.lastAt)),
-      paid: r.rev, paidN: r.n, fee: r.fee, profit: r.rev - r.fee - usd * KURS,
-      img: num(s.img), vid: num(s.vid), voice: num(s.voice),
+      id: u.uid, e: u.email, p: planOf[u.uid] || 'free', sp: subOf[u.uid]?.period || '', se: subOf[u.uid]?.exp || 0, st: subOf[u.uid]?.test || false,
+      c: u.created, l: u.last, lu: Math.max(num(s.lastMsgAt), num(s.lastAt), num(s.lastUseAt)),
+      m: num(s.msgs), k: num(s.calls), u: usd, a: usd * KURS, pd: r.rev, fee: r.fee, pr: r.rev - r.fee - usd * KURS,
+      f: featOfUser(s), r: rep ? rep.n : 0, rp: rep ? rep.pending : 0,
     };
-  }).sort((a: any, b: any) => (b.usd + b.testUsd) - (a.usd + a.testUsd) || b.last - a.last).slice(0, 500);
+  });
+  userRowsCache = { at: Date.now(), rows: allRows };
   const chatters = heavy.us.filter((u: any) => num(u.msgs) > 0).length;
 
   // ── bukti traction: user aktif, konversi gratis→bayar, pemasukan per pelanggan, pelanggan yang beli lagi ──
   // "Aktif" = user yang memakai AI (aktivitas terakhirnya jatuh dalam jangka itu). Hanya pemakaian produksi.
-  const usedProd = heavy.us.filter((u: any) => num(u.cost) > 0 || num(u.msgs) > 0);
-  const lastUse = (u: any) => Math.max(num(u.lastMsgAt), num(u.lastAt));
+  const usedProd = heavy.us.filter((u: any) => num(u.cost) > 0 || num(u.msgs) > 0 || num(u.lastUseAt) > 0 || num(u.img) > 0 || num(u.vid) > 0 || num(u.voice) > 0);
+  const lastUse = (u: any) => Math.max(num(u.lastMsgAt), num(u.lastAt), num(u.lastUseAt));
   const activeIn = (n: number) => usedProd.filter((u: any) => lastUse(u) >= startToday - (n - 1) * DAY).length;
   const dauToday = activeIn(1), wau = activeIn(7), mau = activeIn(30);
   const fullDays = days.filter((d) => recStart !== null && d >= recStart && d < today);
@@ -366,6 +402,38 @@ async function buildData() {
     netPerPayer: nPayers > 0 ? (revAll - feeAll) / nPayers : null,
     profitPerPayer: nPayers > 0 ? (revAll - feeAll - payerAiIdr) / nPayers : null,
     usersTruncated: heavy.us.length >= 200000,
+  };
+
+  // ── pemakaian: fitur, jam ramai, model favorit, aktif / tidak aktif ──
+  const featTot: Record<string, number> = {}, feat30: Record<string, number> = {}, featToday: Record<string, number> = {}, featUsers: Record<string, number> = {};
+  FEATS.forEach((f) => { featTot[f] = 0; feat30[f] = 0; featToday[f] = 0; featUsers[f] = 0; });
+  const hours30 = new Array(24).fill(0), hoursToday = new Array(24).fill(0);
+  const modelN30: Record<string, number> = {};
+  let hourDays = 0;
+  for (const d of days) {
+    const sd = stat[d] || {};
+    let any = false;
+    for (const f of FEATS) { const n = num(sd.feat?.[f]); feat30[f] += n; if (d === today) featToday[f] = n; }
+    for (let h = 0; h < 24; h++) { const n = num(sd.hours?.[String(h).padStart(2, '0')]); hours30[h] += n; if (d === today) hoursToday[h] = n; if (n > 0) any = true; }
+    if (any) hourDays++;
+    sumMap(modelN30, sd.byModelN);
+  }
+  const modelUsers: Record<string, number> = {};
+  for (const u of heavy.us) {
+    const fu = featOfUser(u);
+    for (const f of FEATS) if (fu[f] > 0) { featUsers[f]++; featTot[f] += fu[f]; }
+    for (const [m, c] of Object.entries(u.byModel || {})) if (num(c) !== 0) modelUsers[m] = (modelUsers[m] || 0) + 1;
+  }
+  const modelKeys2 = new Set<string>([...Object.keys(modelN30), ...Object.keys(modelUsers), ...Object.keys(byModel30)]);
+  const modelRows = [...modelKeys2].map((k) => ({ k, n30: num(modelN30[k]), users: num(modelUsers[k]), usd30: num(byModel30[k]) }))
+    .filter((x) => x.n30 > 0 || x.users > 0 || x.usd30 !== 0).sort((a, b) => b.n30 - a.n30 || b.users - a.users || b.usd30 - a.usd30).slice(0, 30);
+  const usedEver = usedProd.length;
+  const usage = {
+    users: { total, usedEver, active7: wau, active30: mau, inactive: Math.max(0, usedEver - wau), never: Math.max(0, total - usedEver), loginToday: loginIn(1), login7: loginIn(7), login30: loginIn(30), newToday: newIn(1), new7: newIn(7) },
+    feats: FEATS.map((f) => ({ f, users: featUsers[f], total: featTot[f], d30: feat30[f], today: featToday[f] })),
+    hours30, hoursToday, hourDays,
+    models: modelRows,
+    plans: { free: Math.max(0, total - activeSubs), lite: subs.lite.weekly + subs.lite.monthly, plus: subs.plus.weekly + subs.plus.monthly, pro: subs.pro.weekly + subs.pro.monthly },
   };
 
   // ── per paket ──
@@ -426,8 +494,16 @@ async function buildData() {
       media: { img: img30, vid: vid30, voice: voice30 },
     },
     test: { usdAll: num(allT.cost), usd30: sumDays(30, testDay), idr30: sumDays(30, testDay) * KURS },
-    free: { users: Math.max(0, total - activeSubs), allUsd: num(all.byPlan?.free), allIdr: num(all.byPlan?.free) * KURS, perUserIdr: total - activeSubs > 0 ? (num(all.byPlan?.free) * KURS) / (total - activeSubs) : null },
-    chart, userList, pending, fails, alerts, growth,
+    free: {
+      users: Math.max(0, total - activeSubs), allUsd: num(all.byPlan?.free), allIdr: num(all.byPlan?.free) * KURS,
+      perUserIdr: total - activeSubs > 0 ? (num(all.byPlan?.free) * KURS) / (total - activeSubs) : null,
+      // biaya per user gratis yang BENAR: hanya hitung user gratis yang memang chat, per hari aktif (30 hari terakhir)
+      usd30: planRows[0].aiUsd30, idr30: planRows[0].ai30, activeDays30: planRows[0].activeDays30,
+      perActiveDayUsd: planRows[0].activeDays30 > 0 ? planRows[0].aiUsd30 / planRows[0].activeDays30 : null,
+      perActiveDayIdr: planRows[0].activeDays30 > 0 ? planRows[0].ai30 / planRows[0].activeDays30 : null,
+      capUsd: 0.09,
+    },
+    chart, usage, pending, fails, alerts, growth,
   };
   dataCache = { at: Date.now(), v };
   return v;
@@ -563,10 +639,71 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       dataCache = null;
       return res.status(200).json({ ok: true });
     }
+    // Daftar user per halaman (dibaca dari ringkasan yang sama dengan "data", jadi ringan). Pencarian, filter, urutan dikerjakan di server.
+    if (action === 'users') {
+      await buildData();
+      const rows: any[] = userRowsCache?.rows || [];
+      const now = Date.now();
+      const q = String(body?.q || '').trim().toLowerCase().slice(0, 80);
+      const filter = String(body?.filter || 'all');
+      const sort = String(body?.sort || 'recent');
+      const lim = Math.max(1, Math.min(200, Number(body?.limit) || 100));
+      const off = Math.max(0, Number(body?.offset) || 0);
+      const WEEK = 7 * DAY;
+      const pick = (r: any) => {
+        if (q && !String(r.e).toLowerCase().includes(q)) return false;
+        if (filter === 'active') return r.lu > 0 && now - r.lu <= WEEK;
+        if (filter === 'inactive') return r.lu > 0 && now - r.lu > WEEK;
+        if (filter === 'never') return !(r.lu > 0 || r.m > 0 || r.u > 0);
+        if (filter === 'paid') return r.p !== 'free';
+        if (filter === 'free') return r.p === 'free';
+        if (filter === 'reporters') return r.r > 0;
+        return true;
+      };
+      const keyOf: Record<string, (r: any) => number> = {
+        recent: (r) => Math.max(r.lu, r.l), cost: (r) => r.u, msgs: (r) => r.m, created: (r) => r.c, reports: (r) => r.r, login: (r) => r.l,
+      };
+      const kf = keyOf[sort] || keyOf.recent;
+      const list = rows.filter(pick).sort((a, b) => kf(b) - kf(a));
+      return res.status(200).json({ total: list.length, all: rows.length, rows: list.slice(off, off + lim) });
+    }
+    // Laporan masalah (bug_reports): siapa yang melapor, kapan, status. Foto diambil terpisah (reportImages) supaya ringan.
     if (action === 'reports') {
-      const q = await db.collection('bug_reports').orderBy('createdAt', 'desc').limit(100).select('email', 'name', 'description', 'status', 'createdAt', 'imageCount').get();
-      const rows = q.docs.map((d) => { const x: any = d.data(); return { id: d.id, email: String(x.email || ''), name: String(x.name || ''), text: String(x.description || '').slice(0, 3000), status: x.status === 'done' ? 'done' : 'pending', at: x.createdAt?.toMillis ? x.createdAt.toMillis() : 0, n: num(x.imageCount) }; });
-      return res.status(200).json({ rows });
+      const q = await db.collection('bug_reports').orderBy('createdAt', 'desc').limit(300).select('uid', 'email', 'name', 'description', 'status', 'createdAt', 'imageCount').get();
+      const rows = q.docs.map((d) => {
+        const x: any = d.data();
+        return { id: d.id, uid: String(x.uid || ''), email: String(x.email || ''), name: String(x.name || ''), text: String(x.description || '').slice(0, 3000), status: x.status === 'done' ? 'done' : 'pending', at: x?.createdAt?.toMillis ? x.createdAt.toMillis() : 0, images: num(x.imageCount) };
+      });
+      const meta = await loadReportMeta();
+      return res.status(200).json({ rows, who: meta.who, total: meta.total });
+    }
+    // Penilaian pengguna: kartu "Bagus / Lumayan / Tidak bagus" (pribadi + grup) dan jempol atas/bawah di jawaban AI
+    if (action === 'feedback') {
+      const users = await loadUsers();
+      const ratings: any[] = [];
+      try {
+        const g = await db.collectionGroup('feedback').limit(5000).get();
+        g.docs.forEach((d) => {
+          if (d.id !== 'rating' && d.id !== 'rating_group') return;
+          const x: any = d.data();
+          const uid = d.ref.parent.parent?.id || '';
+          ratings.push({ uid, email: users.emails[uid] || uid.slice(0, 8), kind: d.id === 'rating_group' ? 'group' : 'chat', choice: String(x.choice || ''), n: num(x.messages), lang: String(x.lang || ''), at: x?.at?.toMillis ? x.at.toMillis() : 0 });
+        });
+      } catch (e) { console.error('feedback rating gagal dibaca', e); }
+      ratings.sort((a, b) => b.at - a.at);
+      const cnt = { chat: { great: 0, okay: 0, poor: 0 } as Record<string, number>, group: { great: 0, okay: 0, poor: 0 } as Record<string, number> };
+      for (const r of ratings) if (cnt[r.kind as 'chat' | 'group'][r.choice] !== undefined) cnt[r.kind as 'chat' | 'group'][r.choice]++;
+      let up = 0, down = 0; const thumbs: any[] = [];
+      try {
+        const [u1, d1, last] = await Promise.all([
+          db.collection('ai_feedback').where('rating', '==', 'up').count().get(),
+          db.collection('ai_feedback').where('rating', '==', 'down').count().get(),
+          db.collection('ai_feedback').orderBy('createdAt', 'desc').limit(60).select('email', 'rating', 'contentPreview', 'createdAt').get(),
+        ]);
+        up = u1.data().count; down = d1.data().count;
+        last.docs.forEach((d) => { const x: any = d.data(); thumbs.push({ email: String(x.email || ''), rating: x.rating === 'down' ? 'down' : 'up', text: String(x.contentPreview || '').slice(0, 160), at: x?.createdAt?.toMillis ? x.createdAt.toMillis() : 0 }); });
+      } catch (e) { console.error('ai_feedback gagal dibaca', e); }
+      return res.status(200).json({ counts: cnt, ratings: ratings.slice(0, 100), thumbs: { up, down, rows: thumbs } });
     }
     if (action === 'reportImages') {
       const id = String(body?.id || '');

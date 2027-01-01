@@ -425,7 +425,7 @@ export const ChatDetail: React.FC<{ onBack: () => void, onLogin: () => void, onV
             <div style={{ background: '#0a0a0a', padding: '32px', borderRadius: '24px', border: '1px solid rgba(255,255,255,0.05)' }}>
               <div style={{ fontSize: '12px', color: '#555', marginBottom: '12px' }}>01</div>
               <div style={{ fontSize: '20px', color: '#fff', fontWeight: 500, marginBottom: '8px' }}>Open Cylen</div>
-              <div style={{ fontSize: '14px', color: '#888' }}>Go to cylen.teliernews.com on your web browser.</div>
+              <div style={{ fontSize: '14px', color: '#888' }}>Go to cylenai.com in your web browser.</div>
             </div>
             
             <div style={{ background: '#0a0a0a', padding: '32px', borderRadius: '24px', border: '1px solid rgba(255,255,255,0.05)' }}>

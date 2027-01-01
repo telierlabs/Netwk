@@ -4,6 +4,7 @@
 //  memproses : tombol Izinkan berputar (loading) di tempat
 //  selesai   : tombol berubah jadi centang, isi aksi tetap terlihat di bawahnya
 // Warna ikut tema aplikasi (--bg --sf --bd --text --mu --ac --at).
+import { agentT } from '../../lib/agentText';
 import React from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
 import { Loader2, ShieldCheck, X, AlertTriangle } from 'lucide-react';
@@ -41,6 +42,12 @@ const TXT = {
     processing: 'Working',
   },
 } as const;
+
+const cardTxt = (l: string) => ({
+  pending: agentT(l, 'Waiting for your approval'), running: agentT(l, 'Working on it'), done: agentT(l, 'Done'),
+  rejected: agentT(l, 'Cancelled, nothing was run'), error: agentT(l, 'Could not run'), allow: agentT(l, 'Allow'),
+  deny: agentT(l, 'Deny'), processing: agentT(l, 'Working'),
+});
 
 // Centang yang "tergambar" saat aksi selesai
 const AnimatedCheck: React.FC<{ size?: number; color?: string }> = ({ size = 18, color = 'currentColor' }) => {
@@ -81,7 +88,8 @@ const StatusIcon: React.FC<{ status: AgentActionItem['status'] }> = ({ status })
 
 export const AgentActionCard: React.FC<{ item: AgentActionItem; elevated?: boolean }> = ({ item, elevated }) => {
   const { profile } = useProfile();
-  const t = TXT[(profile as any)?.lang === 'en' ? 'en' : 'id'];
+  const ul: string = (profile as any)?.lang || 'id';
+  const t = ul === 'id' ? TXT.id : cardTxt(ul);
 
   const lines = item.description.split('\n');
   const title = lines[0] || item.tool;

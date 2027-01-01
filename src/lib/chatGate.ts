@@ -7,6 +7,9 @@ import { auth } from './firebase';
 export const GATE_ENABLED = true;
 
 let currentTicket = '';
+// Grup yang sedang memakai tiket ini (kosong = chat pribadi). Berpindah bersama tiket; server yang memverifikasi anggota & aturan Kelola AI.
+let currentGroup = '';
+export const getGateGroup = () => currentGroup;
 // Penanda: gambar yang diminta sedang untuk DOKUMEN (jatah gambar dokumen terpisah dari gambar biasa)
 let docImgDepth = 0;
 export const isDocImgMode = () => docImgDepth > 0;
@@ -22,18 +25,18 @@ export interface GateResult {
   ticket?: string;
 }
 
-export async function consumeQuota(): Promise<GateResult> {
+export async function consumeQuota(groupId?: string): Promise<GateResult> {
   if (!GATE_ENABLED) return { ok: true };
   try {
     const token = await auth?.currentUser?.getIdToken();
     if (!token) return { ok: false, reason: 'auth' };
     const r = await fetch('/api/chat-gate', {
       method: 'POST',
-      headers: { Authorization: `Bearer ${token}` },
+      headers: { Authorization: `Bearer ${token}`, ...(groupId ? { 'X-Cylen-Group': groupId } : {}) },
     });
     const j: any = await r.json().catch(() => ({}));
     if (r.ok && j?.ok) {
-      if (j.ticket) currentTicket = String(j.ticket);
+      if (j.ticket) { currentTicket = String(j.ticket); currentGroup = groupId || ''; }
       return j as GateResult;
     }
     if (r.status === 429) return { ...j, ok: false, reason: 'limit' };

@@ -4,6 +4,8 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import crypto from 'crypto';
 import { initializeApp, cert, getApps } from 'firebase-admin/app';
 import { getFirestore, Timestamp } from 'firebase-admin/firestore';
+import { getAuth } from 'firebase-admin/auth';
+import { getMessaging } from 'firebase-admin/messaging';
 
 // Wajib: butuh body mentah buat cek signature
 export const config = { api: { bodyParser: false } };
@@ -16,6 +18,46 @@ const db = getFirestore();
 // ⚠️ TES: kalau nominal yang dibayar PERSIS Rp10.000, langganan aktif cuma 1 JAM.
 // Setelah harga di api/checkout.ts dibalikin, baris ini otomatis tidak kepakai (boleh dibiarkan / dihapus).
 const TEST_HOUR_AMOUNT = 10000; // harus sama dengan TEST_AMOUNT di api/checkout.ts
+
+// ── Notifikasi ke pemilik (ADMIN_EMAIL) saat ada langganan yang BENAR-BENAR lunas dan aktif ──
+// Hanya order berstatus paid yang sampai ke sini (order "pending" yang ditinggalkan di halaman DOKU tidak pernah memicu apa pun).
+// Sekali per order (ditandai di dokumen order lewat transaksi), jadi webhook + cek cadangan tidak mengirim dobel.
+// Gagal kirim tidak boleh mengganggu aktivasi langganan: semua error ditelan dan hanya dicatat.
+const PLAN_LABEL: Record<string, string> = { lite: 'Lite', plus: 'Plus', pro: 'Pro' };
+async function notifyAdminPaid(invoice: string, o: { planId: string; period: string; amount: number; test: boolean }) {
+  try {
+    const email = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
+    if (!email) return;
+    const ref = db.doc(`orders/${invoice}`);
+    const won = await db.runTransaction(async (tx) => {
+      const cur = await tx.get(ref);
+      if (!cur.exists || cur.get('adminNotified')) return false;
+      tx.update(ref, { adminNotified: true, adminNotifiedAt: Timestamp.now() });
+      return true;
+    });
+    if (!won) return;
+    const admin = await getAuth().getUserByEmail(email);
+    const snap = await db.collection(`users/${admin.uid}/fcmTokens`).get();
+    const items = snap.docs.map((d) => ({ ref: d.ref, token: d.get('token') as string })).filter((x) => x.token);
+    if (!items.length) { await ref.update({ adminNotifyResult: 'no-token' }).catch(() => {}); console.error('notifyAdminPaid: admin belum punya token push (buka app di HP dengan akun admin dan izinkan notifikasi)'); return; }
+    const rp = 'Rp' + Math.round(o.amount).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    const body = `${o.test ? '[TES] ' : ''}Langganan baru: ${PLAN_LABEL[o.planId] || o.planId} ${o.period === 'monthly' ? 'bulanan' : 'mingguan'} — ${rp}`;
+    const res = await getMessaging().sendEachForMulticast({
+      tokens: items.map((x) => x.token),
+      notification: { title: 'Cylen · Langganan baru', body },
+      data: { type: 'admin-sale' },
+      webpush: { headers: { Urgency: 'high', TTL: '86400' }, fcmOptions: { link: 'https://www.cylenai.com/' }, notification: { icon: 'https://www.cylenai.com/IMG_20260129_193319_637.webp', badge: 'https://www.cylenai.com/notif-badge.png' } },
+    });
+    let delivered = 0; const cleanup: Promise<unknown>[] = [];
+    res.responses.forEach((r, i) => {
+      if (r.success) { delivered++; return; }
+      const c = r.error?.code || '';
+      if (c === 'messaging/registration-token-not-registered' || c === 'messaging/invalid-registration-token') cleanup.push(items[i].ref.delete());
+    });
+    await Promise.all(cleanup);
+    await ref.update({ adminNotifyResult: delivered > 0 ? `ok:${delivered}` : 'gagal-kirim' }).catch(() => {});
+  } catch (e) { console.error('notifyAdminPaid gagal', (e as any)?.message || e); }
+}
 
 async function readRaw(req: VercelRequest): Promise<string> {
   const chunks: Buffer[] = [];
@@ -86,6 +128,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           status: 'paid', paidAt: Timestamp.now(), fee, feeSource: 'pengaturan-dasbor',
           test: paid === TEST_HOUR_AMOUNT, dokuRaw: raw.slice(0, 20000),
         });
+        await notifyAdminPaid(invoice, { planId, period, amount: paid, test: paid === TEST_HOUR_AMOUNT });
       }
     }
     return res.status(200).json({ ok: true });

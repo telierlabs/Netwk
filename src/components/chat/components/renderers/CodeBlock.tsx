@@ -13,6 +13,8 @@
 //     3) Teks panjang (language "text", mis. prompt) otomatis wrap,
 //        jadi nggak kepotong di sisi kanan kartu
 // ─────────────────────────────────────────────
+import { usePageText } from '../../../../lib/i18n';
+import { BUBBLE_NS, BUBBLE_TEXT } from '../../../../lib/bubbleText';
 import React, { memo, useState, useSyncExternalStore } from 'react';
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { prism, oneDark } from 'react-syntax-highlighter/dist/esm/styles/prism';
@@ -83,6 +85,7 @@ const getDark = () => darkValue;
 const useIsDark = () => useSyncExternalStore(subscribeDark, getDark, () => false);
 
 export const CodeBlock = memo(({ lang, content }: CodeBlockProps) => {
+  const bx = usePageText(BUBBLE_NS, BUBBLE_TEXT);
   const [copied, setCopied] = useState(false);
   const isDark = useIsDark();
 
@@ -123,7 +126,7 @@ export const CodeBlock = memo(({ lang, content }: CodeBlockProps) => {
           }}
         >
           {copied ? <Check size={11} /> : <Copy size={11} />}
-          {copied ? 'Tersalin' : 'Salin'}
+          {copied ? bx.copied : bx.copy}
         </button>
       </div>
       <SyntaxHighlighter

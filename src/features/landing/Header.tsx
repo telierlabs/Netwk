@@ -98,7 +98,7 @@ export const Header: React.FC<HeaderProps> = ({ onLogin, onNavigate }) => {
                   <div style={{ fontSize: '13px', color: '#666' }}>Reasoning, knowledge, and web search.</div>
                 </div>
                 <div onClick={() => handleNav('build')} style={{ cursor: 'pointer' }}>
-                  <div style={{ fontSize: '15px', color: '#fff', fontWeight: 500 }}>Build</div>
+                  <div style={{ fontSize: '15px', color: '#fff', fontWeight: 500 }}>Build <span style={{ fontSize: '11px', color: '#f39c12', background: 'rgba(243,156,18,0.1)', border: '1px solid rgba(243,156,18,0.25)', padding: '2px 8px', borderRadius: '100px', marginLeft: '6px' }}>Coming soon</span></div>
                   <div style={{ fontSize: '13px', color: '#666' }}>Plan, edit, and review code with AI.</div>
                 </div>
                 <div onClick={() => handleNav('imagine')} style={{ cursor: 'pointer' }}>

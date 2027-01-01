@@ -3,6 +3,7 @@
 // runAgentAction() menaruh satu kartu izin, menunggu user klik Izinkan / Tolak, lalu menjalankan aksinya.
 // Status kartu (menunggu → memproses → selesai) dibaca komponen lewat useAgentActions().
 import { useSyncExternalStore } from 'react';
+import { agentT } from './agentText';
 import { agentIsRisky, agentRunTool, describeAgentCall, parseAgentCall } from './agent';
 
 export type AgentActionStatus = 'pending' | 'running' | 'done' | 'rejected' | 'error';
@@ -147,7 +148,7 @@ export async function runAgentAction(
   } catch (e: any) {
     const msg = String(e?.message || e);
     console.error('[Cylen] aksi gagal', tool, e);
-    patch(id, { status: 'error', error: opts.lang && opts.lang !== 'id' ? 'It did not work. Check the app before trying again.' : 'Belum berhasil. Cek dulu di app-nya sebelum coba lagi.' });
+    patch(id, { status: 'error', error: opts.lang && opts.lang !== 'id' ? agentT(opts.lang, 'It did not work. Check the app before trying again.') : 'Belum berhasil. Cek dulu di app-nya sebelum coba lagi.' });
     if (!opts.keep) removeLater(id, 9000);
     return { ok: false, reason: 'error', error: msg };
   }

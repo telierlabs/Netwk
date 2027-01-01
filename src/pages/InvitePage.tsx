@@ -142,7 +142,7 @@ export const InvitePage: React.FC<InvitePageProps> = ({ groupId, user, onJoin, o
             <>
               <h1 className="mt-8 text-[22px] font-bold tracking-tight">Undangan tidak valid</h1>
               <p className="mt-2 text-[14px] text-[var(--mu)] leading-relaxed">
-                Link ini sudah tidak berlaku atau Collaboration-nya sudah dihapus.
+                Link ini sudah tidak berlaku atau Kolaborasinya sudah dihapus.
               </p>
               <div className="w-full mt-8">
                 <button onClick={onDismiss} className={primaryBtn}>Tutup</button>
@@ -152,7 +152,7 @@ export const InvitePage: React.FC<InvitePageProps> = ({ groupId, user, onJoin, o
 
           {status === 'ready' && step === 'invite' && (
             <>
-              <p className="mt-8 text-[14px] text-[var(--mu)]">Kamu diundang bergabung ke Collaboration</p>
+              <p className="mt-8 text-[14px] text-[var(--mu)]">Kamu diundang bergabung ke Kolaborasi</p>
 
               <div className="mt-6">
                 <GroupAvatar src={info?.avatar} name={title} size={84} />
@@ -185,7 +185,7 @@ export const InvitePage: React.FC<InvitePageProps> = ({ groupId, user, onJoin, o
 
           {status === 'ready' && step === 'confirm' && (
             <>
-              <h1 className="mt-8 text-[22px] font-bold tracking-tight">Gabung ke Collaboration ini?</h1>
+              <h1 className="mt-8 text-[22px] font-bold tracking-tight">Gabung ke Kolaborasi ini?</h1>
 
               <div className="w-full mt-6 rounded-[22px] bg-[var(--sf)] border border-[var(--bd)] p-5 text-left">
                 <div className="flex items-center gap-3.5">
@@ -233,10 +233,10 @@ export const InvitePage: React.FC<InvitePageProps> = ({ groupId, user, onJoin, o
 
               <div className="w-full mt-8 flex flex-col gap-1">
                 {isFull ? (
-                  <p className="text-[14px] text-[var(--mu)] mb-2">Collaboration ini sudah penuh (maks 11 anggota).</p>
+                  <p className="text-[14px] text-[var(--mu)] mb-2">Kolaborasi ini sudah penuh (maks 11 anggota).</p>
                 ) : (
                   <button onClick={handleJoin} disabled={busy} className={primaryBtn}>
-                    {busy ? <Spinner /> : alreadyMember ? 'Buka Collaboration' : 'Gabung ke Collaboration'}
+                    {busy ? <Spinner /> : alreadyMember ? 'Buka Kolaborasi' : 'Gabung ke Kolaborasi'}
                   </button>
                 )}
                 {err && <p className="mt-2 text-[13px] text-[var(--mu)]">{err}</p>}

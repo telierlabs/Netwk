@@ -35,7 +35,7 @@ export async function deleteGroupMessageForAll(groupId: string, key: string, myN
       const idx = msgs.findIndex(m => msgKey(m) === key);
       if (idx < 0) return false;
       const m = msgs[idx];
-      const isAdmin = data.createdBy === uid;
+      const isAdmin = data.createdBy === uid || (Array.isArray(data.admins) && data.admins.includes(uid));
       if (!isAdmin && m.senderId !== uid) return false; // anggota biasa: hanya pesannya sendiri
       if (m.deleted) return true;
       // Isi, foto, dokumen, sumber, dll dikosongkan. Yang tersisa cuma penanda siapa / kapan, supaya urutan & kartu panggilan tidak bergeser.

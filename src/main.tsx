@@ -6,6 +6,7 @@ import AppDesktop from './AppDesktop';
 import AppNative from './AppNative';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { installGlobalErrorGuards } from './lib/errorGuard';
+import { preloadSavedLocale } from './lib/i18n';
 import './index.css';
 
 // Pasang penjaga error SEBELUM app jalan, supaya pengguna nggak pernah lihat teks error mentah
@@ -23,10 +24,13 @@ const App = Capacitor.isNativePlatform()
   ? AppNative
   : (isMobileDevice() ? AppMobile : AppDesktop);
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <ErrorBoundary>
-      <App />
-    </ErrorBoundary>
-  </StrictMode>,
-);
+// Muat bahasa terakhir dulu (berkas kecil, maks 1,5 detik), baru gambar aplikasi → tidak ada kedip bahasa Inggris.
+void preloadSavedLocale().finally(() => {
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <ErrorBoundary>
+        <App />
+      </ErrorBoundary>
+    </StrictMode>,
+  );
+});

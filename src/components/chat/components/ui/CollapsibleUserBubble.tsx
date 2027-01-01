@@ -11,6 +11,8 @@
 //   • Teks multi-baris: lebar bubble dipas ke baris terpanjang (diukur lewat Range),
 //     + text-wrap: balance supaya tidak ada sisa ruang kosong di kanan / kata yatim.
 // ─────────────────────────────────────────────
+import { usePageText } from '../../../../lib/i18n';
+import { BUBBLE_NS, BUBBLE_TEXT } from '../../../../lib/bubbleText';
 import React, { memo, useLayoutEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { COLLAPSE_THRESHOLD } from '../../constants';
@@ -24,6 +26,7 @@ interface CollapsibleUserBubbleProps {
 }
 
 export const CollapsibleUserBubble = memo(({ content, onClick, onShapeChange }: CollapsibleUserBubbleProps) => {
+  const bx = usePageText(BUBBLE_NS, BUBBLE_TEXT);
   const [expanded, setExpanded] = useState(false);
   const { replyText, actualContent } = parseReplyQuote(content);
   const isLong = actualContent.length > COLLAPSE_THRESHOLD;
@@ -112,8 +115,8 @@ export const CollapsibleUserBubble = memo(({ content, onClick, onShapeChange }: 
           }}
         >
           {expanded
-            ? <><ChevronUp size={13} strokeWidth={2.5} /> Ciutkan</>
-            : <><ChevronDown size={13} strokeWidth={2.5} /> Selengkapnya</>
+            ? <><ChevronUp size={13} strokeWidth={2.5} /> {bx.collapse}</>
+            : <><ChevronDown size={13} strokeWidth={2.5} /> {bx.readMore}</>
           }
         </button>
       )}

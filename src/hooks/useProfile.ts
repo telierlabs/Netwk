@@ -79,15 +79,16 @@ const writeCache = (uid: string, p: Profile) => {
 // ───────────── PROFIL PUBLIK: nama + foto yang bisa dilihat user lain (anggota grup) ─────────────
 // Disimpan di koleksi `publicProfiles/{uid}`. Cuma nama & avatar, nggak ada data pribadi lain.
 let lastPublicKey = '';
-const syncPublic = (uid: string, name: string, avatar: string | null) => {
+const syncPublic = (uid: string, name: string, avatar: string | null, birthYear?: number | null) => {
   if (frozen) return; // akun sedang dihapus
   if (isPlaceholderName(name)) return; // jangan timpa profil publik yang bagus dengan 'User'
-  const key = `${uid}|${name}|${avatar ?? ''}`;
+  const by = typeof birthYear === 'number' && birthYear >= 1900 ? birthYear : null; // hanya tahun, bukan tanggal lahir; null = tidak diisi
+  const key = `${uid}|${name}|${avatar ?? ''}|${by ?? ''}`;
   if (key === lastPublicKey) return; // nggak ada perubahan, skip tulis
   lastPublicKey = key;
   setDoc(
     doc(db, 'publicProfiles', uid),
-    { name, avatar: avatar ?? null, updatedAt: Date.now() },
+    { name, avatar: avatar ?? null, birthYear: by, updatedAt: Date.now() },
     { merge: true }
   ).catch((e) => {
     lastPublicKey = ''; // gagal → boleh dicoba lagi nanti
@@ -157,7 +158,7 @@ const handleSnapshot = (user: User, snap: DocumentSnapshot) => {
   setState({ profile: merged, loading: false });
   syncPromptBridge(merged); // kepribadian + Mode Anak → geminiService
 
-  syncPublic(user.uid, merged.name, merged.avatar ?? null);
+  syncPublic(user.uid, merged.name, merged.avatar ?? null, (merged as any).birthYear ?? null);
 };
 
 const subscribeProfile = (user: User, attempt = 0) => {
@@ -245,8 +246,8 @@ export async function updateProfile(newData: Record<string, any>): Promise<boole
   try {
     await setDoc(doc(db, 'users', user.uid, 'profile', 'data'), clean, { merge: true });
 
-    if ('name' in clean || 'avatar' in clean) {
-      syncPublic(user.uid, next.name, next.avatar ?? null);
+    if ('name' in clean || 'avatar' in clean || 'birthYear' in clean) {
+      syncPublic(user.uid, next.name, next.avatar ?? null, (next as any).birthYear ?? null);
     }
     return true;
   } catch (e) {

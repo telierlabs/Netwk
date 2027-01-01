@@ -28,6 +28,11 @@ export default defineConfig(() => {
           cleanupOutdatedCaches: true,
           // Jangan tangkap path auth Firebase & API, biarin lewat ke server
           navigateFallbackDenylist: [/^\/__\//, /^\/api\//],
+          // Berkas bahasa (satu per bahasa) tidak ikut diunduh di awal: hanya bahasa yang dipakai yang disimpan
+          globIgnores: ['**/assets/loc-*.js'],
+          runtimeCaching: [
+            { urlPattern: /\/assets\/loc-.*\.js$/, handler: 'CacheFirst' as const, options: { cacheName: 'cylen-locales', expiration: { maxEntries: 40 } } },
+          ],
         },
         manifest: {
           short_name: 'Cylen',
@@ -72,6 +77,9 @@ export default defineConfig(() => {
       chunkSizeWarningLimit: 1000,
       rollupOptions: {
         output: {
+          // Berkas bahasa diberi awalan "loc-" supaya gampang dikenali pengaturan cache di atas
+          chunkFileNames: (chunk: { facadeModuleId?: string | null }) =>
+            (chunk.facadeModuleId || '').replace(/\\/g, '/').includes('/src/lib/loc/') ? 'assets/loc-[name]-[hash].js' : 'assets/[name]-[hash].js',
           manualChunks: {
             'vendor-react': ['react', 'react-dom'],
             'vendor-firebase': ['firebase/app', 'firebase/auth', 'firebase/firestore'],

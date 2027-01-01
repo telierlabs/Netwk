@@ -92,7 +92,7 @@ function planInfo(plan: PlanId, period: string, test = false) {
 }
 
 interface Sub { plan: PlanId; period: string; exp: number; start: number; test?: boolean }
-interface Ctx { uid: string; sub: Sub; fb?: boolean } // fb = jatah langganan habis → sedang memakai jatah gratis harian
+interface Ctx { uid: string; sub: Sub; fb?: boolean; by?: string } // fb = jatah langganan habis → sedang memakai jatah gratis harian
 const effPlan = (ctx: Ctx): PlanId => (ctx.fb ? 'free' : ctx.sub.plan);
 
 // Paket user: langganan aktif & belum habis, kalau tidak → free
@@ -217,6 +217,53 @@ async function getKurs(): Promise<number> {
   return v;
 }
 
+// ── AI GRUP: kalau aturan "Kelola AI" grup = 'admin' (bawaan), jatah AI anggota ditagihkan ke PEMBUAT grup.
+// Dibaca dari dokumen grup di Firestore (bukan dari klien): pemanggil harus anggota grup. Mengembalikan uid pembuat atau ''.
+async function groupPayer(uid: string, gid: string): Promise<string> {
+  if (!gid || gid.length > 128 || gid.includes('/')) return '';
+  try {
+    const d: any = (await db.doc(`groups/${gid}`).get()).data();
+    if (!d) return '';
+    const members: string[] = Array.isArray(d.memberIds) ? d.memberIds : [];
+    if (!members.includes(uid)) return '';
+    if (d.aiPolicy === 'members') return '';
+    // Mode Admin: pembuat bisa membatasi siapa yang boleh memakai kreditnya (creditMode 'selected' + creditUsers)
+    if (d.creditMode === 'selected' && !(Array.isArray(d.creditUsers) && d.creditUsers.includes(uid))) return '';
+    const c = typeof d.createdBy === 'string' ? d.createdBy : '';
+    return c && c !== uid && members.includes(c) ? c : '';
+  } catch { return ''; }
+}
+const wibHour = () => new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(11, 13);
+// Jenis pemakaian chat untuk dasbor: voice > dokumen > agen > pencarian > kode > chat biasa. Hanya membaca isi pesan, tidak menyimpannya.
+type Feat = 'chat' | 'code' | 'doc' | 'agent' | 'search' | 'voice';
+function featOf(r: any): Feat {
+  try {
+    const c = classify(r);
+    const contents: any[] = Array.isArray(r.contents) ? r.contents : [];
+    const lastIdx = contents.map((x) => x?.role).lastIndexOf('user');
+    const last = lastIdx >= 0 ? textOfContent(contents[lastIdx]) : '';
+    if (c.isVoice) return 'voice';
+    if (c.isDoc) return 'doc';
+    if (c.isAgent) return 'agent';
+    if (last.includes('=== HASIL PENCARIAN WEB')) return 'search';
+    if (c.strongCode || c.hasCode) return 'code';
+  } catch { /* abaikan, anggap chat biasa */ }
+  return 'chat';
+}
+// Satu penghitung per pemakaian chat (siapa yang MEMAKAI = anggota yang mengetik, bukan pembayar grup). Gagal catat tidak mengganggu user.
+async function recordUse(ctx: Ctx, feat: Feat) {
+  try {
+    const col = IS_PROD ? 'stats' : 'statsTest';
+    const sfx = IS_PROD ? '' : 'Test';
+    const inc = (n: number) => FieldValue.increment(n);
+    const who = (ctx as any).by || ctx.uid;
+    const b = db.batch();
+    b.set(db.doc(`${col}/${wibDay()}`), { feat: { [feat]: inc(1) }, hours: { [wibHour()]: inc(1) } }, { merge: true });
+    b.set(db.doc(`userStats/${who}`), { ['feat' + sfx]: { [feat]: inc(1) }, lastUseAt: Date.now() }, { merge: true });
+    await b.commit();
+  } catch (e) { console.error('[recordUse]', String((e as any)?.message || e).slice(0, 160)); }
+}
+
 type Kind = 'chat' | 'small' | 'img' | 'vid' | 'voice';
 const kindOfLabel = (label: string): Kind => (label === 'img' || label === 'vid' || label === 'voice' ? label : label === 'small' ? 'small' : 'chat');
 
@@ -229,8 +276,14 @@ async function recordStat(ctx: Ctx, label: string, cost: number, extra: Record<s
   try {
     await retry(async () => {
       const inc = (n: number) => FieldValue.increment(n);
-      const dd: Record<string, unknown> = { cost: inc(cost), calls: inc(calls), byModel: { [k]: inc(cost) }, byPlan: { [effPlan(ctx)]: inc(cost) } };
-      const uu: Record<string, unknown> = { ['cost' + sfx]: inc(cost), ['calls' + sfx]: inc(calls), ['byKind' + sfx]: { [kind]: inc(cost) }, ['byModel' + sfx]: { [k]: inc(cost) }, plan: ctx.sub.plan, lastAt: Date.now() };
+      const dd: Record<string, unknown> = { cost: inc(cost), calls: inc(calls), byModel: { [k]: inc(cost) }, byModelN: { [k]: inc(calls) }, byPlan: { [effPlan(ctx)]: inc(cost) } };
+      const uu: Record<string, unknown> = { ['cost' + sfx]: inc(cost), ['calls' + sfx]: inc(calls), ['byKind' + sfx]: { [kind]: inc(cost) }, ['byModel' + sfx]: { [k]: inc(cost) }, ['byModelN' + sfx]: { [k]: inc(calls) }, plan: ctx.sub.plan, lastAt: Date.now() };
+      if (calls > 0 && kind !== 'chat' && kind !== 'small') {
+        // pemakaian fitur media + jam pemakaian (WIB), untuk tabel "paling ramai" di dasbor
+        dd.feat = { [kind]: inc(calls) };
+        dd.hours = { [wibHour()]: inc(calls) };
+        uu['feat' + sfx] = { [kind]: inc(calls) };
+      }
       for (const [n, v] of Object.entries(extra)) {
         dd[n] = inc(v);
         if (['tokIn', 'tokOut', 'tokCached', 'img', 'vid', 'voice', 'mediaCost'].includes(n)) uu[n + sfx] = inc(v);
@@ -254,7 +307,7 @@ async function ledgerOpen(ctx: Ctx, kind: Kind, model: string, ev: Partial<Ledge
   const ref = db.collection('ledger').doc();
   try {
     const kurs = await getKurs();
-    await retry(() => ref.set({ uid: ctx.uid, ts: Date.now(), day: wibDay(), env: ENV, plan: effPlan(ctx), kind, model, status: 'pending', costReal: null, costSource: 'pending', charged: 0, kurs, ...ev }));
+    await retry(() => ref.set({ uid: ctx.uid, ts: Date.now(), day: wibDay(), env: ENV, plan: effPlan(ctx), ...(ctx.by ? { by: ctx.by } : {}), kind, model, status: 'pending', costReal: null, costSource: 'pending', charged: 0, kurs, ...ev }));
   } catch (e) { await failLog('ledgerOpen', { uid: ctx.uid, kind, model }, e); }
   return ref.id;
 }
@@ -662,6 +715,7 @@ async function runwareReply(res: VercelResponse, ctx: Ctx, r: any, headers: Reco
   const inChars = charsOf(messages);
   // catat dulu bahwa panggilan dimulai (kalau fungsi mati di tengah jalan, jejaknya tetap ada sebagai "pending")
   const evId = await ledgerOpen(ctx, 'chat', String(r.model), { inChars });
+  void recordUse(ctx, featOf(r)); // dasbor: fitur + jam pemakaian (tanpa menunggu, tidak memperlambat jawaban)
   let aborts = 0;
 
   const tries = [String(r.model), ...fallbacks.filter((m) => m !== r.model)];
@@ -1016,7 +1070,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (!isImage && !isRunware && !isMedia && !TEXT_MODELS.has(model)) return res.status(400).json({ error: { code: 400, message: 'model-not-allowed', status: 'ERR' } });
   if (!r.contents) return res.status(400).json({ error: { code: 400, message: 'contents', status: 'ERR' } });
 
-  const ctx: Ctx = { uid, sub: await loadSub(uid) };
+  const callerCtx: Ctx = { uid, sub: await loadSub(uid) };
+  let ctx: Ctx = callerCtx;
+  // ── AI GRUP: mode "Admin" → pemakaian ditagihkan ke pembuat grup (diverifikasi dari dokumen grup di Firestore), jatuh ke dompet sendiri kalau tiketnya dari dompet sendiri ──
+  let payerCtx: Ctx | null = null;
+  const gidH = String(req.headers['x-cylen-group'] || '').trim();
+  if (gidH) {
+    const pu = await groupPayer(uid, gidH);
+    if (pu) payerCtx = { uid: pu, sub: await loadSub(pu), by: uid };
+  }
+  // Tiket hanya sah di dompet tempat ia dibuat (chat-gate): dicoba di dompet pembuat dulu, lalu dompet sendiri. ctx mengikuti dompet yang tiketnya sah.
+  const claimTicket = async (id: string, maxUses = TICKET_MAX_USES): Promise<boolean> => {
+    if (!REQUIRE_TICKET) return true;
+    if (payerCtx && (await useTicket(payerCtx, id, maxUses))) { ctx = payerCtx; return true; }
+    return useTicket(callerCtx, id, maxUses);
+  };
 
   // ── GAMBAR / VIDEO / SUARA ──
   if (isMedia) {
@@ -1036,7 +1104,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     } else {
       // gambar di dalam dokumen: tanpa tiket pesan (dokumen bisa butuh >3 gambar), dibatasi jatah dokumen harian + saldo
       const docImg = mkind === 'image' && String(req.headers['x-cylen-doc'] || '') === '1';
-      if (mkind !== 'voice' && !docImg && !(await useTicket(ctx, String(req.headers['x-cylen-ticket'] || ''), MEDIA_PER_TICKET))) return refuse(res, 'cap');
+      if (mkind !== 'voice' && !docImg && !(await claimTicket(String(req.headers['x-cylen-ticket'] || ''), MEDIA_PER_TICKET))) return refuse(res, 'cap');
       const t = /^cylen-tts:(\d{1,2}):([\s\S]+)$/.exec(prompt);
       const chars = mkind === 'voice' ? Math.min(VOICE_MAX_CHARS, (t ? t[2] : prompt).length) : 1;
       const cost = mkind === 'video' ? videoCost(ar) : mkind === 'voice' ? chars * VOICE_PRICE : IMAGE_COST[realModel] ?? IMAGE_COST_FALLBACK;
@@ -1065,7 +1133,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (!heavy && r.config) r.config.maxOutputTokens = Math.min(Number(r.config.maxOutputTokens) || 1024, 1500); // model berbayar selalu wajib tiket
   // gambar di dalam dokumen: jatah dokumen harian (CAPS.dimg) + saldo yang membatasi, tidak lewat tiket pesan (maks 3 per pesan)
   const docImgReq = isImage && String(req.headers['x-cylen-doc'] || '') === '1';
-  const allowed = docImgReq ? true : heavy ? await useTicket(ctx, String(req.headers['x-cylen-ticket'] || '')) : await useLite(uid);
+  const allowed = docImgReq ? true : heavy ? await claimTicket(String(req.headers['x-cylen-ticket'] || '')) : await useLite(uid);
   if (!allowed) {
     return res.status(429).json({ error: { code: 429, message: heavy ? 'Batas harian habis' : 'Terlalu banyak permintaan hari ini', status: 'RESOURCE_EXHAUSTED' } });
   }

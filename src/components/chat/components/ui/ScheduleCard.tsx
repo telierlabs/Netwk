@@ -5,6 +5,8 @@
 //   ask / error → pesan singkat
 // Nama export tetap `ScheduleCard`, jadi ChatBubble & GroupChatBubble tidak perlu ganti import.
 // Font tidak diatur di sini: ikut font pilihan user.
+import { usePageText } from '../../../../lib/i18n';
+import { XT_NS, XT_TEXT } from '../../../../lib/extraText';
 import React, { useEffect, useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import {
@@ -73,6 +75,7 @@ const pickIcon = (title: string): IconC => {
 
 export const ScheduleCard: React.FC<{ card: ScheduleCardData }> = ({ card }) => {
   const uid = auth?.currentUser?.uid;
+  const xx = usePageText(XT_NS, XT_TEXT);
   // Izin sudah diberikan? Anggap aktif dulu (tidak ada lonceng yang kedip), lalu dipastikan di belakang layar
   const [push, setPush] = useState(() => {
     const st = getPushStatus(uid);
@@ -98,12 +101,12 @@ export const ScheduleCard: React.FC<{ card: ScheduleCardData }> = ({ card }) => 
 
   const turnOn = async () => {
     if (busy) return;
-    if (push === 'denied') { setNote('Notifikasi diblokir browser. Aktifkan lewat pengaturan situs.'); return; }
+    if (push === 'denied') { setNote(xx.sBlocked); return; }
     setBusy(true);
     setNote('');
     const res = await enablePush();
     setPush(res.status);
-    if (res.status !== 'on') setNote(res.message || 'Izin notifikasi belum diberikan.');
+    if (res.status !== 'on') setNote(res.message || xx.sNoPerm);
     setBusy(false);
   };
 
@@ -161,7 +164,7 @@ export const ScheduleCard: React.FC<{ card: ScheduleCardData }> = ({ card }) => 
 
         <div className="flex-1 min-w-0 py-0.5">
           {isPending ? (
-            <p className="text-[14px] font-semibold text-[var(--text)]/55 leading-snug">Membuat jadwal…</p>
+            <p className="text-[14px] font-semibold text-[var(--text)]/55 leading-snug">{xx.sCreating}</p>
           ) : (
             <>
               <p className="text-[15px] font-bold text-[var(--text)] leading-snug break-words">{card.title}</p>
@@ -175,7 +178,7 @@ export const ScheduleCard: React.FC<{ card: ScheduleCardData }> = ({ card }) => 
           <button
             onClick={turnOn}
             disabled={busy}
-            aria-label="Aktifkan notifikasi"
+            aria-label={xx.sEnable}
             className="w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0 bg-[var(--text)] text-[var(--bg)] active:scale-90 transition-all disabled:opacity-50 [-webkit-tap-highlight-color:transparent]"
           >
             {busy ? <Loader2 size={16} strokeWidth={2.4} className="animate-spin" /> : <Bell size={16} strokeWidth={2.4} />}

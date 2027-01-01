@@ -1,5 +1,6 @@
+import { GroupAiSheet, aiSummary } from '../components/group/GroupAiSheet';
 import React, { useMemo, useRef, useState } from 'react';
-import { Search, Plus, ArrowLeft, Users, Image as ImageIcon, Trash2, Pin, Archive, MoreVertical, Check, Star } from 'lucide-react';
+import { Search, Plus, ArrowLeft, Users, Image as ImageIcon, Trash2, Pin, Archive, MoreVertical, Check, Star, ChevronRight } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { GroupSession, AiPolicy } from '../types';
 import { cn } from '../lib/utils';
@@ -87,10 +88,6 @@ export const GroupListPage: React.FC<GroupListPageProps> = ({
   const { lang } = useT();
   const notify = (m: string) => showToast?.(m);
 
-  const AI_POLICY_OPTIONS: { id: AiPolicy; title: string; desc: string }[] = [
-    { id: 'admin', title: tx.polAdmin, desc: tx.polAdminDescCreate },
-    { id: 'members', title: tx.polMembers, desc: tx.polMembersDesc },
-  ];
 
   // ── Daftar: pencarian, filter, arsip, mode pilih ──
   const [searchQuery, setSearchQuery] = useState('');
@@ -106,6 +103,7 @@ export const GroupListPage: React.FC<GroupListPageProps> = ({
   const [newName, setNewName] = useState('');
   const [newDesc, setNewDesc] = useState('');
   const [newPolicy, setNewPolicy] = useState<AiPolicy>('admin');
+  const [aiSheet, setAiSheet] = useState(false);
   const [newAvatar, setNewAvatar] = useState<string | null>(null);
   const [newCover, setNewCover] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
@@ -669,16 +667,6 @@ export const GroupListPage: React.FC<GroupListPageProps> = ({
                     </button>
                   </>
                 }
-                coverAction={
-                  !newCover ? (
-                    <button
-                      onClick={() => coverInputRef.current?.click()}
-                      className="pointer-events-auto flex items-center gap-2 px-4 py-2.5 rounded-full bg-black/40 text-white backdrop-blur-md text-[13px] font-medium active:scale-95 transition-transform"
-                    >
-                      <ImageIcon size={16} strokeWidth={2.2} /> {tx.addCover}
-                    </button>
-                  ) : undefined
-                }
                 below={
                   newAvatar ? (
                     <button
@@ -691,59 +679,42 @@ export const GroupListPage: React.FC<GroupListPageProps> = ({
                 }
               />
 
-              {/* Form */}
-              <div className="px-5 pb-10 max-w-[420px] mx-auto flex flex-col">
-                <div className="pt-4 border-b border-[var(--bd)]/30">
-                  <label className="block text-[13px] text-[var(--text)]/50">{gl.fieldName}</label>
+              {/* Form: kartu bersih, sama gaya dengan profil grup */}
+              <div className="px-5 pt-5 pb-10 max-w-[420px] mx-auto flex flex-col gap-3.5">
+                <div className="rounded-2xl bg-[var(--sf)] border border-[var(--bd)]/30 px-4 pt-3 pb-2.5">
+                  <label className="block text-[12px] font-medium text-[var(--text)]/50">{gl.fieldName}</label>
                   <input
                     type="text"
                     value={newName}
                     onChange={(e) => setNewName(e.target.value)}
                     maxLength={60}
                     placeholder={tx.namePh}
-                    className="w-full bg-transparent outline-none text-[17px] text-[var(--text)] placeholder:text-[var(--text)]/30 pt-1.5 pb-3"
+                    className="w-full bg-transparent outline-none text-[17px] text-[var(--text)] placeholder:text-[var(--text)]/30 pt-1 pb-1"
                   />
                 </div>
 
-                <div className="pt-4 border-b border-[var(--bd)]/30">
-                  <label className="block text-[13px] text-[var(--text)]/50">{gl.fieldBio}</label>
+                <div className="rounded-2xl bg-[var(--sf)] border border-[var(--bd)]/30 px-4 pt-3 pb-2.5">
+                  <label className="block text-[12px] font-medium text-[var(--text)]/50">{gl.fieldBio}</label>
                   <textarea
                     value={newDesc}
                     onChange={(e) => setNewDesc(e.target.value)}
                     maxLength={300}
                     placeholder={tx.descPh}
-                    className="w-full bg-transparent outline-none text-[17px] text-[var(--text)] placeholder:text-[var(--text)]/30 resize-none h-16 pt-1.5 pb-3 leading-snug"
+                    className="w-full bg-transparent outline-none text-[17px] text-[var(--text)] placeholder:text-[var(--text)]/30 resize-none h-20 pt-1 pb-1 leading-snug"
                   />
                 </div>
 
-                <div className="pt-5">
-                  <label className="block text-[13px] text-[var(--text)]/50">{gl.fieldAiMgr}</label>
-                  <p className="mt-1 mb-1 text-[13px] text-[var(--text)]/45 leading-relaxed">{tx.aiMgmtHint}</p>
-                  {AI_POLICY_OPTIONS.map(opt => {
-                    const selectedOpt = newPolicy === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => setNewPolicy(opt.id)}
-                        className="w-full text-left flex items-start gap-3.5 py-4 border-b border-[var(--bd)]/30 [-webkit-tap-highlight-color:transparent]"
-                      >
-                        <span
-                          className={cn(
-                            'mt-0.5 w-[22px] h-[22px] rounded-full border-2 flex items-center justify-center shrink-0 transition-colors',
-                            selectedOpt ? 'border-[var(--text)]' : 'border-[var(--text)]/30'
-                          )}
-                        >
-                          {selectedOpt && <span className="w-2.5 h-2.5 rounded-full bg-[var(--text)]" />}
-                        </span>
-                        <span className="min-w-0">
-                          <span className="block text-[16px] font-semibold text-[var(--text)]">{opt.title}</span>
-                          <span className="block mt-1 text-[13px] leading-relaxed text-[var(--text)]/55">{opt.desc}</span>
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
+                <button
+                  type="button"
+                  onClick={() => setAiSheet(true)}
+                  className="w-full flex items-center gap-3 rounded-2xl bg-[var(--sf)] border border-[var(--bd)]/30 px-4 py-3.5 text-left active:scale-[0.99] transition-transform [-webkit-tap-highlight-color:transparent]"
+                >
+                  <span className="flex-1 min-w-0">
+                    <span className="block text-[15px] font-semibold text-[var(--text)]">{tx.aiMgmt}</span>
+                    <span className="block mt-0.5 text-[13px] text-[var(--text)]/50 truncate">{aiSummary(lang, { aiPolicy: newPolicy, creditMode: 'all', creditUsers: [] }, tx.polAdmin, tx.polMembers)}</span>
+                  </span>
+                  <ChevronRight size={20} className="text-[var(--text)]/35 shrink-0" />
+                </button>
 
                 {createError && (
                   <p className="mt-4 text-[13px] text-[var(--text)]/70">{createError}</p>
@@ -753,6 +724,22 @@ export const GroupListPage: React.FC<GroupListPageProps> = ({
           </motion.div>
         )}
       </AnimatePresence>
+
+      <GroupAiSheet
+        open={aiSheet}
+        onClose={() => setAiSheet(false)}
+        lang={lang}
+        title={tx.aiMgmt}
+        polAdmin={tx.polAdmin}
+        polMembers={tx.polMembers}
+        saveLabel={tx.save}
+        cancelLabel={tx.cancel}
+        canEdit
+        allowPick={false}
+        value={{ aiPolicy: newPolicy, creditMode: 'all', creditUsers: [] }}
+        members={[]}
+        onSave={(v) => setNewPolicy(v.aiPolicy)}
+      />
 
       {/* KARTU PRATINJAU GRUP */}
       <GroupPreviewCard

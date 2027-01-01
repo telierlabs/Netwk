@@ -55,6 +55,7 @@ export const VoiceDetail: React.FC<{ onBack: () => void, onLogin: () => void, on
           vertical-align: bottom;
         }
 
+        @media (prefers-reduced-motion: reduce) { .mic-active, .dictation-text, .voice-bar { animation: none !important; } .dictation-text { width: 100%; border-right: 0; } }
         @keyframes waveBar {
           0%, 100% { transform: scaleY(0.4); }
           50% { transform: scaleY(1.3); }
@@ -77,18 +78,18 @@ export const VoiceDetail: React.FC<{ onBack: () => void, onLogin: () => void, on
         <div style={{ textAlign: 'center', marginBottom: '100px' }}>
           <div style={{ fontSize: '13px', color: '#9b59b6', marginBottom: '24px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', background: 'rgba(155, 89, 182, 0.1)', width: 'fit-content', margin: '0 auto 24px', padding: '6px 12px', borderRadius: '100px', border: '1px solid rgba(155, 89, 182, 0.2)' }}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path></svg>
-            Cylen Voice <span style={{ fontWeight: 'bold' }}>Integration</span>
+            Cylen Voice
           </div>
           <h1 style={{ fontSize: 'clamp(36px, 6vw, 56px)', fontWeight: 500, letterSpacing: '-1px', lineHeight: 1.1, marginBottom: '24px' }}>
-            Natural speech<br />integration.
+            Talk to Cylen,<br />out loud.
           </h1>
           <p style={{ fontSize: '18px', color: '#888', lineHeight: 1.5, marginBottom: '40px', maxWidth: '500px', margin: '0 auto 40px' }}>
-            Dictate prompts seamlessly today. Real-time native AI voice conversations coming in the next evolution.
+            Dictate your questions, or have a live spoken conversation and hear Cylen answer back.
           </p>
           
           <div style={{ display: 'flex', gap: '12px', justifyContent: 'center' }}>
             <button onClick={onLogin} style={{ padding: '12px 24px', borderRadius: '100px', background: '#fff', color: '#000', fontSize: '15px', fontWeight: 600, border: 'none', cursor: 'pointer' }}>
-              Try Dictation
+              Try Voice
             </button>
             <button onClick={onDocs} style={{ padding: '12px 24px', borderRadius: '100px', background: 'transparent', color: '#fff', fontSize: '15px', fontWeight: 500, border: '1px solid rgba(255,255,255,0.2)', cursor: 'pointer' }}>
               Read Docs
@@ -103,11 +104,11 @@ export const VoiceDetail: React.FC<{ onBack: () => void, onLogin: () => void, on
             <h2 style={{ fontSize: '28px', fontWeight: 500 }}>Speech to Text</h2>
           </div>
           <p style={{ fontSize: '16px', color: '#888', lineHeight: 1.6, marginBottom: '24px' }}>
-            Built right into your browser. Tap the microphone and speak your complex prompts naturally instead of typing them out.
+            Tap the microphone in the chat box and speak instead of typing. Your words appear as text so you can check them before you send.
           </p>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginBottom: '32px' }}>
-            <div style={{ display: 'flex', gap: '12px', fontSize: '14px', color: '#ddd' }}><CheckIcon /> Standard Web Speech API integration</div>
-            <div style={{ display: 'flex', gap: '12px', fontSize: '14px', color: '#ddd' }}><CheckIcon /> Speeds up workflow for long-form questions</div>
+            <div style={{ display: 'flex', gap: '12px', fontSize: '14px', color: '#ddd' }}><CheckIcon /> Works in your browser, no install</div>
+            <div style={{ display: 'flex', gap: '12px', fontSize: '14px', color: '#ddd' }}><CheckIcon /> Faster for long questions, in your own language</div>
           </div>
           
           <div style={{ background: '#111', borderRadius: '20px', padding: '40px 24px', border: '1px solid rgba(255,255,255,0.05)', textAlign: 'center' }}>
@@ -128,50 +129,37 @@ export const VoiceDetail: React.FC<{ onBack: () => void, onLogin: () => void, on
             <h2 style={{ fontSize: '28px', fontWeight: 500 }}>Live Voice AI</h2>
           </div>
           <p style={{ fontSize: '16px', color: '#888', lineHeight: 1.6, marginBottom: '24px' }}>
-            We are working on integrating native speech-to-speech models (like Gemini) to enable fluid, low-latency voice conversations.
+            Open Voice mode and talk with Cylen like a phone call. Cylen listens, thinks and answers out loud, in the language you speak.
           </p>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginBottom: '32px' }}>
-            <div style={{ display: 'flex', gap: '12px', fontSize: '14px', color: '#ddd' }}><CheckIcon /> Natural back-and-forth communication</div>
-            <div style={{ display: 'flex', gap: '12px', fontSize: '14px', color: '#ddd' }}><CheckIcon /> Interrupt and steer the AI mid-sentence</div>
+            <div style={{ display: 'flex', gap: '12px', fontSize: '14px', color: '#ddd' }}><CheckIcon /> Natural back-and-forth conversation</div>
+            <div style={{ display: 'flex', gap: '12px', fontSize: '14px', color: '#ddd' }}><CheckIcon /> Choose the voice you like in Settings</div>
           </div>
 
-          <div style={{ background: '#111', borderRadius: '20px', padding: '60px 24px', border: '1px solid rgba(255,255,255,0.05)', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '6px' }}>
-             {[1, 2, 3, 2.5, 1.5, 2, 3.5, 2, 1, 2].map((h, i) => (
-               <div key={i} style={{ 
-                 width: '5px', 
-                 height: `${h * 12}px`, 
-                 background: 'linear-gradient(to top, #f39c12, #f1c40f)', 
-                 borderRadius: '4px',
-                 transformOrigin: 'center',
-                 animation: `waveBar 1.2s ease-in-out infinite ${i * 0.1}s` 
-               }}></div>
-             ))}
-             <span style={{ fontSize: '13px', color: '#aaa', marginLeft: '16px', fontStyle: 'italic', background: 'rgba(255,255,255,0.05)', padding: '6px 12px', borderRadius: '100px' }}>Simulating voice inference...</span>
+          <div style={{ background: '#111', borderRadius: '20px', padding: '40px 24px', border: '1px solid rgba(255,255,255,0.05)', textAlign: 'center' }}>
+            <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '6px', height: '64px', marginBottom: '24px' }}>
+              {[1, 2, 3, 2.5, 1.5, 2, 3.5, 2, 1, 2].map((h, i) => (
+                <div key={i} className="voice-bar" style={{ width: '5px', height: `${h * 12}px`, background: '#4CAF50', borderRadius: '4px', transformOrigin: 'center', animation: `waveBar 1.2s ease-in-out infinite ${i * 0.1}s` }}></div>
+              ))}
+            </div>
+            <div style={{ fontSize: '14px', color: '#4CAF50', marginBottom: '8px', fontWeight: 500, letterSpacing: '1px' }}>SPEAKING...</div>
+            <div style={{ fontSize: '15px', color: '#fff', minHeight: '30px' }}>"Here is a quick summary of your day."</div>
           </div>
-        </div>
-
-        {/* CLOUD FUNDING MISSION */}
-        <div style={{ padding: '60px 0', borderTop: '1px solid rgba(255,255,255,0.05)', borderBottom: '1px solid rgba(255,255,255,0.05)', marginBottom: '100px', textAlign: 'center' }}>
-          <p style={{ fontSize: 'clamp(18px, 4vw, 24px)', fontWeight: 400, lineHeight: 1.6, color: '#fff', maxWidth: '600px', margin: '0 auto 24px' }}>
-            "Real-time voice inference requires deploying heavy models to edge servers. Cloud credits are essential to build this low-latency infrastructure for our users."
-          </p>
-          <div style={{ fontSize: '13px', color: '#f39c12', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', letterSpacing: '1px', textTransform: 'uppercase', fontWeight: 600 }}>
-             TelierNews Infrastructure Goal
-          </div>
+          <p style={{ fontSize: '13px', color: '#777', lineHeight: 1.6, marginTop: '16px' }}>Voice conversations have a daily allowance, like images and documents. See Pricing for how usage works.</p>
         </div>
 
         {/* GET STARTED SECTION */}
         <div>
           <h2 style={{ fontSize: '36px', fontWeight: 500, textAlign: 'center', marginBottom: '16px' }}>Get started</h2>
           <p style={{ fontSize: '16px', color: '#888', textAlign: 'center', marginBottom: '48px' }}>
-            Free to try on the web. Secure authentication via Google.
+            Free to try on the web. Sign in securely with Google.
           </p>
           
           <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
             <div style={{ background: '#0a0a0a', padding: '32px', borderRadius: '24px', border: '1px solid rgba(255,255,255,0.05)' }}>
               <div style={{ fontSize: '12px', color: '#555', marginBottom: '12px' }}>01</div>
               <div style={{ fontSize: '20px', color: '#fff', fontWeight: 500, marginBottom: '8px' }}>Open Cylen</div>
-              <div style={{ fontSize: '14px', color: '#888' }}>Go to cylen.teliernews.com on your web browser.</div>
+              <div style={{ fontSize: '14px', color: '#888' }}>Go to cylenai.com in your web browser.</div>
             </div>
             
             <div style={{ background: '#0a0a0a', padding: '32px', borderRadius: '24px', border: '1px solid rgba(255,255,255,0.05)' }}>
@@ -183,7 +171,7 @@ export const VoiceDetail: React.FC<{ onBack: () => void, onLogin: () => void, on
             <div style={{ background: '#0a0a0a', padding: '32px', borderRadius: '24px', border: '1px solid rgba(255,255,255,0.05)' }}>
               <div style={{ fontSize: '12px', color: '#555', marginBottom: '12px' }}>03</div>
               <div style={{ fontSize: '20px', color: '#fff', fontWeight: 500, marginBottom: '8px' }}>Start chatting</div>
-              <div style={{ fontSize: '14px', color: '#888' }}>Tap the microphone icon to try our basic dictation feature today.</div>
+              <div style={{ fontSize: '14px', color: '#888' }}>Tap the microphone to dictate, or open Voice mode to talk with Cylen.</div>
             </div>
           </div>
 

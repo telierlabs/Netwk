@@ -3,8 +3,9 @@
 // Aksi yang belum ada di tabel tetap dapat kalimat wajar lewat pola kata (LIST / SEARCH / CREATE / SEND ...).
 import { auth } from './firebase';
 import { AGENT_TOOLS } from './agent';
+import { agentT } from './agentText';
 
-type L = 'id' | 'en';
+type L = string;
 const P: Record<string, [string, string]> = {
   // [Indonesia, English]
   GMAIL_FETCH_EMAILS: ['Mengecek email', 'Checking your email'],
@@ -113,7 +114,7 @@ export function agentLang(): L {
     const uid = auth.currentUser?.uid;
     if (uid) {
       const raw = localStorage.getItem(`cylen_profile_${uid}`);
-      if (raw && JSON.parse(raw)?.lang === 'en') return 'en';
+      { const l = raw && JSON.parse(raw)?.lang; if (l && typeof l === 'string') return l; }
     }
   } catch { /* abaikan */ }
   return 'id';
@@ -138,19 +139,31 @@ export const appName = (toolkit: string) => APP_NAME[toolkit] || '';
 /** Kalimat status satu aksi, mis. "Mengecek email". */
 export function agentStatusLine(tool: string, lang: L = agentLang()): string {
   const hit = P[tool];
-  if (hit) return hit[lang === 'en' ? 1 : 0];
-  const app = appName(toolkitOf(tool)) || (lang === 'en' ? 'the app' : 'aplikasinya');
+  const id = lang === 'id';
+  if (hit) return id ? hit[0] : agentT(lang, hit[1]);
+  const app = appName(toolkitOf(tool)) || (id ? 'aplikasinya' : agentT(lang, 'the app'));
   const t = tool.toUpperCase();
   const has = (...w: string[]) => w.some(x => new RegExp(`(^|_)${x}(_|$)`).test(t));
-  if (has('SEND', 'POST_MESSAGE')) return lang === 'en' ? `Sending through ${app}` : `Mengirim lewat ${app}`;
-  if (has('DELETE', 'TRASH', 'REMOVE')) return lang === 'en' ? `Deleting in ${app}` : `Menghapus di ${app}`;
-  if (has('CREATE', 'ADD', 'POST', 'UPLOAD')) return lang === 'en' ? `Creating in ${app}` : `Membuat sesuatu di ${app}`;
-  if (has('UPDATE', 'EDIT', 'MOVE', 'REPLY', 'FORWARD', 'RESIZE', 'RATE')) return lang === 'en' ? `Updating in ${app}` : `Mengubah di ${app}`;
-  if (has('SEARCH', 'FIND', 'QUERY')) return lang === 'en' ? `Searching in ${app}` : `Mencari di ${app}`;
-  return lang === 'en' ? `Getting data from ${app}` : `Mengambil data dari ${app}`;
+  const line = (idText: string, en: string) => (id ? idText : agentT(lang, en)).replace('{app}', app);
+  if (has('SEND', 'POST_MESSAGE')) return line('Mengirim lewat {app}', 'Sending through {app}');
+  if (has('DELETE', 'TRASH', 'REMOVE')) return line('Menghapus di {app}', 'Deleting in {app}');
+  if (has('CREATE', 'ADD', 'POST', 'UPLOAD')) return line('Membuat sesuatu di {app}', 'Creating in {app}');
+  if (has('UPDATE', 'EDIT', 'MOVE', 'REPLY', 'FORWARD', 'RESIZE', 'RATE')) return line('Mengubah di {app}', 'Updating in {app}');
+  if (has('SEARCH', 'FIND', 'QUERY')) return line('Mencari di {app}', 'Searching in {app}');
+  return line('Mengambil data dari {app}', 'Getting data from {app}');
 }
 
 export const AGENT_TXT = {
   id: { approve: 'Menunggu izinmu', write: 'Menyusun jawaban', think: 'Memahami permintaan', done: 'Aksi selesai', failed: 'Aksi gagal', cancelled: 'Dibatalkan', tap: 'Ketuk untuk melihat alur' },
   en: { approve: 'Waiting for your approval', write: 'Writing the answer', think: 'Understanding the request', done: 'Action done', failed: 'Action failed', cancelled: 'Cancelled', tap: 'Tap to see the flow' },
 } as const;
+
+/** Teks loading agen sesuai bahasa UI. */
+export function agentTxt(lang: string) {
+  if (lang === 'id') return AGENT_TXT.id;
+  const e = AGENT_TXT.en;
+  return {
+    approve: agentT(lang, e.approve), write: agentT(lang, e.write), think: agentT(lang, e.think), done: agentT(lang, e.done),
+    failed: agentT(lang, e.failed), cancelled: agentT(lang, e.cancelled), tap: agentT(lang, e.tap),
+  };
+}

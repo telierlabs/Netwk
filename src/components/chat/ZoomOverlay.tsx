@@ -1,11 +1,12 @@
 import { createPortal } from 'react-dom';
+import { speechLang } from '../../lib/speechLang';
 import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback } from 'react';
 import {
   X, Mic, MicOff, Video, VideoOff, PhoneOff, Maximize2, MessageSquare, UserPlus, Users,
   Search, FileText, Trash2, Link2, Check, Loader2, ArrowLeft, VolumeX, Volume2, ChevronDown, Smile,
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
-import { usePageText } from '../../lib/i18n';
+import { usePageText, useT } from '../../lib/i18n';
 import { BUBBLE_NS, BUBBLE_TEXT, fillB } from '../../lib/bubbleText';
 import { CALLUI_NS, CALLUI_TEXT, fill } from '../../lib/callUiText';
 import { GroupParticipant, Message } from '../../types';
@@ -585,6 +586,7 @@ export const ZoomOverlay: React.FC<ZoomOverlayProps> = ({
   groupAvatar, messages: msgsProp = EMPTY_MSGS, onSendMessage, isSending, thinkingAI,
 }) => {
   const bx = usePageText(BUBBLE_NS, BUBBLE_TEXT);
+  const { lang: speechCode } = useT();
   // Semua teks layar panggilan ikut bahasa aplikasi. cuRef dipakai di dalam efek / callback async supaya tidak basi.
   const cu = usePageText(CALLUI_NS, CALLUI_TEXT);
   const cuRef = useRef(cu);
@@ -868,7 +870,7 @@ export const ZoomOverlay: React.FC<ZoomOverlayProps> = ({
     const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
     if (!SR) { voiceActiveRef.current = false; notify(cuRef.current.voiceUnsupported); return; }
     const rec = new SR();
-    rec.lang = 'id-ID';
+    rec.lang = speechLang(speechCode);
     rec.continuous = true;
     rec.interimResults = true;
     rec.onresult = (e: any) => {
@@ -1139,7 +1141,7 @@ export const ZoomOverlay: React.FC<ZoomOverlayProps> = ({
     if (!SR) { notify(cu.dictUnsupported); return; }
     const rec = new SR();
     const prefix = draft;
-    rec.lang = 'id-ID';
+    rec.lang = speechLang(speechCode);
     rec.continuous = false;
     rec.interimResults = true;
     rec.onstart = () => setIsListening(true);

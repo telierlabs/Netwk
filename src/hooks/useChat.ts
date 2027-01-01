@@ -590,6 +590,8 @@ export function useChat(projects: Project[] = []) {
     { id: 'initial', title: 'Chat Baru', messages: [], date: formatTimestamp(), isTemporary: false }
   ]);
   const [activeChatId, setActiveChatId] = useState<string>('initial');
+  // false selama riwayat chat pertama kali dimuat → sidebar menampilkan kerangka berkilau, bukan daftar kosong yang tiba-tiba terisi
+  const [chatsReady, setChatsReady] = useState(false);
   const [chatMode, setChatMode] = useState<ChatMode>('auto');
 
   // Map chatId -> status loading masing-masing chat.
@@ -634,6 +636,8 @@ export function useChat(projects: Project[] = []) {
   useEffect(() => {
     let isMounted = true;
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    // pengaman: kalau jaringan lambat, kerangka berkilau tidak boleh tampil selamanya
+    const readyTimer = setTimeout(() => { if (isMounted) setChatsReady(true); }, 6000);
     const fetchChats = async (attempt = 0) => {
       if (!auth?.currentUser) return;
       try {
@@ -668,6 +672,7 @@ export function useChat(projects: Project[] = []) {
           setChatSessions(prev => (prev.length === 1 && prev[0].id === 'initial' && !(prev[0].messages && prev[0].messages.length)) ? kept : prev);
           setActiveChatId(prev => (prev === 'initial' ? kept[0].id : prev));
         }
+        if (isMounted && (!fromCache || gotServer || kept.length > 0)) setChatsReady(true);
         if (fromCache && !gotServer && isMounted) {
           const wait = [1500, 3000, 6000, 12000, 25000, 45000][attempt];
           if (wait) retryTimer = setTimeout(() => { if (isMounted) fetchChats(attempt + 1); }, wait);
@@ -679,6 +684,7 @@ export function useChat(projects: Project[] = []) {
           viaServer.sort((a, b) => Number(b.id) - Number(a.id));
           setChatSessions(prev => (prev.length === 1 && prev[0].id === 'initial' && !(prev[0].messages && prev[0].messages.length)) ? viaServer : prev);
           setActiveChatId(prev => (prev === 'initial' ? viaServer[0].id : prev));
+          setChatsReady(true);
           return;
         }
         // Gagal baca (gangguan jaringan / Firestore sesaat): jangan dibiarkan kosong, coba lagi otomatis (2, 5, 12, 30 detik)
@@ -688,7 +694,7 @@ export function useChat(projects: Project[] = []) {
     };
 
     const unsubscribe = auth?.onAuthStateChanged(user => { if (user) fetchChats(); });
-    return () => { isMounted = false; if (retryTimer) clearTimeout(retryTimer); if (unsubscribe) unsubscribe(); };
+    return () => { isMounted = false; clearTimeout(readyTimer); if (retryTimer) clearTimeout(retryTimer); if (unsubscribe) unsubscribe(); };
   }, []);
 
   // ✅ EDIT 2 (BARU): chat hasil Automations (dibikin server /api/run-tasks) muncul realtime tanpa reload
@@ -1367,6 +1373,7 @@ Tulis penjelasan singkat SETELAH tag penutup.`);
       };
 
       let currentActivity: ActivityStatus = 'idle';
+      let streamCut = false; // jawaban terputus di tengah (jaringan): teks yang sudah masuk disimpan + tombol Lanjutkan
 
       try {
         for await (const chunk of stream) {
@@ -1418,6 +1425,7 @@ Tulis penjelasan singkat SETELAH tag penutup.`);
         // 🔧 Stream putus di tengah jalan TAPI teks sudah masuk → pertahankan teksnya,
         // jangan diganti kartu "Connection Issue". Error baru dianggap error kalau belum ada teks sama sekali.
         if (fullText.trim().length === 0) throw streamErr;
+        streamCut = true;
         console.warn('[Cylen] Stream terputus di tengah jalan, teks yang sudah masuk dipertahankan.', streamErr);
       }
 
@@ -1586,7 +1594,7 @@ Tulis penjelasan singkat SETELAH tag penutup.`);
                 ...session,
                 messages: session.messages.map((m, idx) =>
                   idx === session.messages.length - 1
-                    ? ({ ...m, content: finalCleanText, suggestions: validFinalSuggestions, image: finalGeneratedImage, sources: sources.length > 0 ? sources : m.sources, ...(citations.length > 0 ? { citations } : {}), ...(finalCharts.length > 0 ? { charts: finalCharts } : {}), ...(media.length > 0 ? { media } : {}), ...(makeFlow() ? { flow: makeFlow() } : {}), ...(docResult ? { docs: docResult.docs, docIntro: docResult.intro, docLive: undefined } : {}) } as any)
+                    ? ({ ...m, content: finalCleanText, suggestions: validFinalSuggestions, ...(streamCut ? { interrupted: true } : {}), image: finalGeneratedImage, sources: sources.length > 0 ? sources : m.sources, ...(citations.length > 0 ? { citations } : {}), ...(finalCharts.length > 0 ? { charts: finalCharts } : {}), ...(media.length > 0 ? { media } : {}), ...(makeFlow() ? { flow: makeFlow() } : {}), ...(docResult ? { docs: docResult.docs, docIntro: docResult.intro, docLive: undefined } : {}) } as any)
                     : m
                 ),
               }
@@ -1740,5 +1748,5 @@ Tulis penjelasan singkat SETELAH tag penutup.`);
     }
   };
 
-  return { chatSessions, activeChatId, setActiveChatId, messages: displayMessages, isSending: isSending && !agentBusy, isSearching: isSearching && !agentBusy, webCount, postCount, searchSources, searchStage, searchQueries, searchTopic, searchStartedAt, searchNotes, loadingVariant, activityStatus, sendMessage, createNewChat, togglePin, pinnedMessages, retryLastMessage, chatMode, setChatMode, isTemporary, renameChatSession, pinChatSession, deleteChatSession, archiveChatSession, markChatRead, setChatProject };
+  return { chatsReady, chatSessions, activeChatId, setActiveChatId, messages: displayMessages, isSending: isSending && !agentBusy, isSearching: isSearching && !agentBusy, webCount, postCount, searchSources, searchStage, searchQueries, searchTopic, searchStartedAt, searchNotes, loadingVariant, activityStatus, sendMessage, createNewChat, togglePin, pinnedMessages, retryLastMessage, chatMode, setChatMode, isTemporary, renameChatSession, pinChatSession, deleteChatSession, archiveChatSession, markChatRead, setChatProject };
 }

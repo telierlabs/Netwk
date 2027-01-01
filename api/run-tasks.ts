@@ -1,7 +1,7 @@
 // api/run-tasks.ts
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { initializeApp, cert, getApps } from 'firebase-admin/app';
-import { getFirestore, DocumentReference, FieldValue } from 'firebase-admin/firestore';
+import { getFirestore, DocumentReference, FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { getMessaging } from 'firebase-admin/messaging';
 import { randomUUID } from 'crypto';
 
@@ -353,6 +353,144 @@ async function runTask(task: Task, index: number) {
   }
 }
 
+// ─────────────────────────────────────────────
+// Pengingat masa langganan: paket mau habis (< 24 jam) dan paket sudah habis.
+// Perpanjang SELALU manual (bayar ulang), tidak ada tagihan otomatis.
+// Dicek tiap ±10 menit supaya hemat baca Firestore. Tiap pemberitahuan dikirim SEKALI per masa aktif:
+// ditandai di subscriptions/{uid} (notifWarnFor / notifEndFor = waktu habis yang sudah diberi tahu).
+// Paket tes (1 jam) tidak diberi peringatan "mau habis".
+// ─────────────────────────────────────────────
+const DAY_MS = 86400000;
+const PLAN_NAME: Record<string, string> = { lite: 'Lite', plus: 'Plus', pro: 'Pro' };
+
+// Teks notifikasi di luar aplikasi, mengikuti bahasa UI user (users/{uid}/profile/data.lang). [hampir habis, sudah berakhir]
+const PUSH_TEXT: Record<string, [string, string]> = {
+  "id": ["Paket {plan} kamu hampir habis. Perpanjang supaya tetap lanjut.", "Paket {plan} sudah berakhir. Kamu kembali ke paket Free. Perpanjang kapan saja."],
+  "en": ["Your {plan} plan ends soon. Renew to keep going.", "Your {plan} plan has ended. You're back on Free. Renew anytime."],
+  "ms": ["Pelan {plan} anda hampir tamat. Sambung semula untuk terus menggunakannya.", "Pelan {plan} anda telah tamat. Anda kembali ke pelan Percuma. Sambung bila-bila masa."],
+  "jv": ["Paket {plan} sampeyan meh entek. Perpanjang supaya bisa terus.", "Paket {plan} wis rampung. Sampeyan bali menyang paket Free. Perpanjang kapan wae."],
+  "su": ["Paket {plan} anjeun rék béak. Perpanjang supados tetep lanjut.", "Paket {plan} parantos réngsé. Anjeun balik ka paket Free. Perpanjang iraha waé."],
+  "fil": ["Malapit nang matapos ang {plan} plan mo. I-renew para magpatuloy.", "Tapos na ang {plan} plan mo. Balik ka na sa Free. Puwede kang mag-renew anumang oras."],
+  "vi": ["Gói {plan} của bạn sắp hết hạn. Hãy gia hạn để tiếp tục.", "Gói {plan} của bạn đã hết hạn. Bạn đã quay về gói Miễn phí. Có thể gia hạn bất cứ lúc nào."],
+  "th": ["แพ็กเกจ {plan} ของคุณใกล้หมดอายุ ต่ออายุเพื่อใช้งานต่อ", "แพ็กเกจ {plan} ของคุณหมดอายุแล้ว คุณกลับมาใช้แพ็กเกจฟรี ต่ออายุได้ทุกเมื่อ"],
+  "zh-CN": ["你的 {plan} 套餐即将到期，请续期以继续使用。", "你的 {plan} 套餐已到期，已回到免费套餐。可随时续期。"],
+  "zh-TW": ["你的 {plan} 方案即將到期，請續訂以繼續使用。", "你的 {plan} 方案已到期，已回到免費方案。隨時可以續訂。"],
+  "ja": ["{plan}プランがまもなく終了します。更新して引き続きご利用ください。", "{plan}プランは終了しました。無料プランに戻りました。いつでも更新できます。"],
+  "ko": ["{plan} 플랜이 곧 종료됩니다. 계속 쓰려면 갱신해 주세요.", "{plan} 플랜이 종료되어 무료 플랜으로 돌아왔어요. 언제든 갱신할 수 있어요."],
+  "hi": ["आपका {plan} प्लान जल्द खत्म होने वाला है। जारी रखने के लिए नवीनीकरण करें।", "आपका {plan} प्लान खत्म हो गया है। आप फिर Free प्लान पर हैं। कभी भी नवीनीकरण करें।"],
+  "bn": ["আপনার {plan} প্ল্যান শিগগিরই শেষ হবে। চালিয়ে যেতে নবায়ন করুন।", "আপনার {plan} প্ল্যান শেষ হয়েছে। আপনি আবার Free প্ল্যানে আছেন। যেকোনো সময় নবায়ন করুন।"],
+  "ta": ["உங்கள் {plan} திட்டம் விரைவில் முடிவடையும். தொடர புதுப்பிக்கவும்.", "உங்கள் {plan} திட்டம் முடிந்துவிட்டது. நீங்கள் மீண்டும் Free திட்டத்தில் உள்ளீர்கள். எப்போது வேண்டுமானாலும் புதுப்பிக்கலாம்."],
+  "te": ["మీ {plan} ప్లాన్ త్వరలో ముగుస్తుంది. కొనసాగడానికి పునరుద్ధరించండి.", "మీ {plan} ప్లాన్ ముగిసింది. మీరు మళ్లీ Free ప్లాన్‌లో ఉన్నారు. ఎప్పుడైనా పునరుద్ధరించవచ్చు."],
+  "mr": ["तुमचा {plan} प्लॅन लवकरच संपणार आहे. सुरू ठेवण्यासाठी नूतनीकरण करा.", "तुमचा {plan} प्लॅन संपला आहे. तुम्ही पुन्हा Free प्लॅनवर आहात. केव्हाही नूतनीकरण करा."],
+  "ur": ["آپ کا {plan} پلان جلد ختم ہو رہا ہے۔ جاری رکھنے کے لیے تجدید کریں۔", "آپ کا {plan} پلان ختم ہو گیا ہے۔ آپ دوبارہ Free پلان پر ہیں۔ جب چاہیں تجدید کریں۔"],
+  "ar": ["باقة {plan} الخاصة بك على وشك الانتهاء. جدّدها لتواصل الاستخدام.", "انتهت باقة {plan}. عدت إلى الباقة المجانية. يمكنك التجديد في أي وقت."],
+  "fa": ["پلن {plan} شما به‌زودی تمام می‌شود. برای ادامه تمدید کنید.", "پلن {plan} شما تمام شد. به پلن رایگان برگشتید. هر زمان خواستید تمدید کنید."],
+  "he": ["חבילת {plan} שלך עומדת להסתיים. חדש כדי להמשיך.", "חבילת {plan} שלך הסתיימה. חזרת לחבילה החינמית. אפשר לחדש בכל עת."],
+  "tr": ["{plan} paketin yakında bitiyor. Devam etmek için yenile.", "{plan} paketin sona erdi. Ücretsiz pakete döndün. İstediğin zaman yenileyebilirsin."],
+  "es": ["Tu plan {plan} termina pronto. Renuévalo para seguir.", "Tu plan {plan} ha terminado. Volviste al plan Free. Renueva cuando quieras."],
+  "pt": ["Seu plano {plan} termina em breve. Renove para continuar.", "Seu plano {plan} terminou. Você voltou ao plano Free. Renove quando quiser."],
+  "fr": ["Votre forfait {plan} se termine bientôt. Renouvelez-le pour continuer.", "Votre forfait {plan} est terminé. Vous êtes revenu au forfait Free. Renouvelez quand vous voulez."],
+  "de": ["Dein Tarif {plan} läuft bald ab. Verlängere ihn, um weiterzumachen.", "Dein Tarif {plan} ist abgelaufen. Du bist wieder im Free-Tarif. Verlängern kannst du jederzeit."],
+  "it": ["Il tuo piano {plan} sta per scadere. Rinnovalo per continuare.", "Il tuo piano {plan} è terminato. Sei tornato al piano Free. Rinnova quando vuoi."],
+  "nl": ["Je abonnement {plan} loopt binnenkort af. Verleng om door te gaan.", "Je abonnement {plan} is afgelopen. Je zit weer op Free. Verleng wanneer je wilt."],
+  "ca": ["El teu pla {plan} acaba aviat. Renova’l per continuar.", "El teu pla {plan} ha acabat. Has tornat al pla Free. Renova quan vulguis."],
+  "sv": ["Din {plan}-plan tar snart slut. Förnya för att fortsätta.", "Din {plan}-plan har tagit slut. Du är tillbaka på Free. Förnya när du vill."],
+  "no": ["{plan}-planen din utløper snart. Forny for å fortsette.", "{plan}-planen din er utløpt. Du er tilbake på Free. Forny når du vil."],
+  "da": ["Din {plan}-plan udløber snart. Forny for at fortsætte.", "Din {plan}-plan er udløbet. Du er tilbage på Free. Forny når du vil."],
+  "fi": ["{plan}-pakettisi päättyy pian. Uusi se jatkaaksesi.", "{plan}-pakettisi on päättynyt. Olet taas Free-paketissa. Voit uusia milloin tahansa."],
+  "pl": ["Twój plan {plan} wkrótce się kończy. Odnów go, aby kontynuować.", "Twój plan {plan} się zakończył. Wróciłeś do planu Free. Możesz odnowić go w każdej chwili."],
+  "ru": ["Ваш тариф {plan} скоро закончится. Продлите, чтобы продолжить.", "Ваш тариф {plan} закончился. Вы снова на тарифе Free. Продлить можно в любое время."],
+  "uk": ["Ваш тариф {plan} невдовзі закінчиться. Подовжте, щоб продовжити.", "Ваш тариф {plan} закінчився. Ви знову на тарифі Free. Подовжити можна будь-коли."],
+};
+
+async function userLang(uid: string): Promise<string> {
+  try {
+    const d = await db.doc(`users/${uid}/profile/data`).get();
+    const l = d.get('lang');
+    return typeof l === 'string' && PUSH_TEXT[l] ? l : 'id';
+  } catch { return 'id'; }
+}
+const pushLine = (lang: string, kind: 0 | 1, plan: string) => (PUSH_TEXT[lang] || PUSH_TEXT.id)[kind].replace('{plan}', plan);
+
+async function pushToUser(uid: string, title: string, body: string): Promise<{ tokens: number; delivered: number }> {
+  const snap = await db.collection(`users/${uid}/fcmTokens`).get();
+  const items = snap.docs.map((d) => ({ ref: d.ref, token: d.get('token') as string })).filter((x) => x.token);
+  if (!items.length) return { tokens: 0, delivered: 0 };
+  const res = await getMessaging().sendEachForMulticast({
+    tokens: items.map((x) => x.token),
+    notification: { title, body },
+    data: { type: 'subscription' },
+    webpush: {
+      headers: { Urgency: 'high', TTL: '86400' },
+      fcmOptions: { link: 'https://www.cylenai.com/' },
+      notification: {
+        icon: 'https://www.cylenai.com/IMG_20260129_193319_637.webp',
+        badge: 'https://www.cylenai.com/notif-badge.png',
+      },
+    },
+  });
+  let delivered = 0;
+  const cleanup: Promise<unknown>[] = [];
+  res.responses.forEach((r, i) => {
+    if (r.success) { delivered++; return; }
+    const code = r.error?.code || '';
+    if (code === 'messaging/registration-token-not-registered' || code === 'messaging/invalid-registration-token') cleanup.push(items[i].ref.delete());
+  });
+  await Promise.all(cleanup);
+  return { tokens: items.length, delivered };
+}
+
+async function sweepSubscriptions(now: number) {
+  const snap = await db.collection('subscriptions')
+    .where('expiresAt', '>', Timestamp.fromMillis(now - DAY_MS))
+    .where('expiresAt', '<=', Timestamp.fromMillis(now + DAY_MS))
+    .get();
+  for (const d of snap.docs) {
+    const s: any = d.data();
+    const exp: number = s?.expiresAt?.toMillis ? s.expiresAt.toMillis() : 0;
+    const name = PLAN_NAME[s?.planId];
+    if (!s?.active || !exp || !name) continue;
+    try {
+      // Kirim DULU, tandai sesudahnya. Dulu ditandai dulu: kalau push gagal sesaat (FCM sibuk), pengingat hilang selamanya.
+      // Sekarang: berhasil terkirim atau user memang tidak punya perangkat terdaftar → ditandai selesai.
+      // Gagal kirim padahal ada perangkat → dicoba lagi di putaran berikutnya (maksimal 4 kali, jeda ≥ 8 menit antar percobaan).
+      const warn = exp > now;
+      if (warn && s.test) continue;
+      const doneKey = warn ? 'notifWarnFor' : 'notifEndFor';
+      if (s[doneKey] === exp) continue;
+      const triesKey = warn ? 'notifWarnTries' : 'notifEndTries';
+      const atKey = warn ? 'notifWarnAt' : 'notifEndAt';
+      const tries = s[triesKey]?.exp === exp ? Number(s[triesKey].n) || 0 : 0;
+      const lastAt = s[atKey]?.exp === exp ? Number(s[atKey].t) || 0 : 0;
+      if (tries >= 4 || now - lastAt < 8 * 60 * 1000) { if (tries >= 4) await d.ref.update({ [doneKey]: exp }); continue; }
+      await d.ref.update({ [triesKey]: { exp, n: tries + 1 }, [atKey]: { exp, t: now } }); // jeda antar-percobaan + cegah sapuan ganda
+      const r = await pushToUser(d.id, 'Cylen', pushLine(await userLang(d.id), warn ? 0 : 1, name));
+      if (r.delivered > 0 || r.tokens === 0) await d.ref.update({ [doneKey]: exp });
+      else console.error('Pengingat langganan belum terkirim, akan dicoba lagi:', d.id, 'token=' + r.tokens);
+    } catch (e) {
+      console.error('Pengingat langganan gagal:', d.id, (e as any)?.message);
+    }
+  }
+}
+
+// Sapuan langganan jalan paling sering tiap ±10 menit. Dulu hanya jalan kalau menit = 0, 10, 20, ... → kalau cron telat / melewati menit itu,
+// sapuan hilang. Sekarang diatur lewat catatan waktu terakhir di Firestore: jalan kalau sudah ≥ 9 menit sejak sapuan terakhir.
+async function claimSweep(now: number): Promise<boolean> {
+  try {
+    const ref = db.doc('adminCfg/sweepSubs');
+    return await db.runTransaction(async (tx) => {
+      const cur = await tx.get(ref);
+      const last = Number(cur.get('at')) || 0;
+      if (now - last < 9 * 60 * 1000) return false;
+      tx.set(ref, { at: now });
+      return true;
+    });
+  } catch (e) {
+    console.error('claimSweep gagal, pakai jadwal menit:', (e as any)?.message);
+    return new Date(now).getUTCMinutes() % 10 === 0;
+  }
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (!process.env.CRON_SECRET || req.headers.authorization !== `Bearer ${process.env.CRON_SECRET}`) {
     return res.status(401).json({ error: 'unauthorized' });
@@ -367,6 +505,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (t) claimed.push(t);
   }
 
-  await Promise.all(claimed.map((t, i) => runTask(t, i)));
-  return res.status(200).json({ due: snap.size, ran: claimed.length });
+  // Pengingat masa langganan: cukup tiap ±10 menit (menit ke-0, 10, 20, ...)
+  const sweepNow = await claimSweep(now);
+  await Promise.all([
+    ...claimed.map((t, i) => runTask(t, i)),
+    ...(sweepNow ? [sweepSubscriptions(now).catch((e) => console.error('Sweep langganan gagal:', e))] : []),
+  ]);
+  return res.status(200).json({ due: snap.size, ran: claimed.length, sweep: sweepNow });
       }

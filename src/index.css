@@ -20,3 +20,10 @@ code, pre, .font-mono {
   0% { transform: translateX(-100%); }
   100% { transform: translateX(100%); }
 }
+
+/* Kerangka berkilau + muncul halus (dipakai sidebar & daftar saat data masih dimuat) */
+@keyframes cy-sk-shine{from{background-position:200% 0}to{background-position:-200% 0}}
+.cy-sk{background:linear-gradient(100deg,var(--sf) 35%,var(--ib) 50%,var(--sf) 65%);background-size:200% 100%;animation:cy-sk-shine 1.4s linear infinite}
+@keyframes cy-fade-in{from{opacity:0}to{opacity:1}}
+.cy-fade-in{animation:cy-fade-in .35s ease-out both}
+@media (prefers-reduced-motion:reduce){.cy-sk,.cy-fade-in{animation:none}}

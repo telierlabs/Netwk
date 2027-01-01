@@ -29,6 +29,20 @@ import { P17 } from './localesP17';
 import { P18 } from './localesP18';
 import { P19 } from './localesP19';
 import { P20 } from './localesP20';
+import { P21 } from './localesP21';
+import { P22 } from './localesP22';
+import { P23 } from './localesP23';
+import { P24 } from './localesP24';
+import { P25 } from './localesP25';
+import { P26 } from './localesP26';
+import { P27 } from './localesP27';
+import { P28 } from './localesP28';
+import { P29 } from './localesP29';
+import { P30 } from './localesP30';
+import { P31 } from './localesP31';
+import { P32 } from './localesP32';
+import { P33 } from './localesP33';
+import { P34 } from './localesP34';
 
 type Bundle = Record<string, Record<string, any>>;
 
@@ -46,4 +60,4 @@ const merge = (...parts: Bundle[]): Bundle => {
   return out;
 };
 
-export const LOCALES: Bundle = merge(L1, L2, L3, L4, L5, P1, P2, P3, P4, P5, P6A, P6B, P7A, P7B, P8A, P8B, P9, P10, P11A, P11B, P11C, P12, P13, P14, P15, P16, P17, P18, P19, P20);
+export const LOCALES: Bundle = merge(P23, P24, P25, P26, P27, P28, P29, P30, P31, P32, P33, L1, L2, L3, L4, L5, P1, P2, P3, P4, P5, P6A, P6B, P7A, P7B, P8A, P8B, P9, P10, P11A, P11B, P11C, P12, P13, P14, P15, P16, P17, P18, P19, P20, P21, P22, P34);

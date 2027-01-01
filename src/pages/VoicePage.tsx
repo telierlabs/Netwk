@@ -100,7 +100,7 @@ export const VoicePage = ({ onBack, showToast }: { onBack: () => void; showToast
               <VoiceRow
                 key={v.id}
                 v={v}
-                desc={lang === 'en' ? `${v.en}.` : v.idn}
+                desc={lang && lang !== 'id' ? `${v.en}.` : v.idn}
                 active={v.id === selected}
                 radius={blockRadius(i, VOICES.length)}
                 onPick={handlePick}

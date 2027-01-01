@@ -1,4 +1,6 @@
 import React, { useRef, useState, useCallback, useEffect, useLayoutEffect, lazy, Suspense } from 'react';
+import { miscMsg } from '../../lib/miscText';
+import { speechLang } from '../../lib/speechLang';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { X, FileText, Maximize2, ArrowLeft, Trash2, Clock, Lock } from 'lucide-react';
@@ -339,9 +341,9 @@ const AttachPopup: React.FC<{
   const nativeCamera = canUseNativeCapture(); // HP = kamera bawaan, laptop = webcam
 
   const planLine = sub.isActive
-    ? (en ? `${PLAN_NAME[sub.plan]} plan · ${sub.daysLeft} days left` : `Paket ${PLAN_NAME[sub.plan]} · sisa ${sub.daysLeft} hari`)
+    ? miscMsg(lang, 'planLine', { plan: PLAN_NAME[sub.plan], n: sub.daysLeft })
     : tx.premium;
-  const btnLabel = sub.isActive ? (en ? 'Renew' : 'Perpanjang') : tx.upgrade;
+  const btnLabel = sub.isActive ? miscMsg(lang, 'renew') : tx.upgrade;
 
   return (
     <>
@@ -699,7 +701,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
     const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
     if (!SR) { alert(tx.noVoice); return; }
     const rec = new SR();
-    rec.lang = 'id-ID'; rec.continuous = false; rec.interimResults = true;
+    rec.lang = speechLang(profile.lang); rec.continuous = false; rec.interimResults = true;
     rec.onstart  = () => setIsListening(true);
     rec.onresult = (e: any) => {
       const t = Array.from(e.results).map((r: any) => r[0].transcript).join('');
@@ -719,7 +721,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
     };
     recognitionRef.current = rec;
     rec.start();
-  }, [setInputText, tx]);
+  }, [setInputText, tx, profile.lang]);
 
   const stopListening = useCallback(() => { recognitionRef.current?.stop(); setIsListening(false); setVoiceText(''); }, []);
   useEffect(() => () => recognitionRef.current?.stop(), []);
@@ -920,12 +922,10 @@ export const ChatInput: React.FC<ChatInputProps> = ({
                 </span>
                 <div className="min-w-0 flex-1">
                   <div className="text-[15px] font-bold text-[var(--text)] leading-tight">
-                    {isEn ? 'AI allowance used up' : 'Jatah AI habis'}
+                    {miscMsg(profile.lang, 'aiUsedUp')}
                   </div>
                   <div className="text-[12.5px] text-[var(--mu)] mt-1 leading-snug">
-                    {isEn
-                      ? `Your AI allowance is used up for now. It refills on your next reset, or upgrade to keep going.`
-                      : `Jatah AI kamu habis untuk sekarang. Nanti terisi lagi saat reset, atau naik paket buat lanjut.`}
+                    {miscMsg(profile.lang, 'allowDetail')}
                   </div>
                 </div>
               </div>
@@ -934,7 +934,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
                   onClick={() => onUpgradeClick?.()}
                   className="w-full py-3 rounded-full bg-[var(--text)] text-[var(--bg)] text-[14.5px] font-bold active:scale-[0.98] transition-transform [-webkit-tap-highlight-color:transparent]"
                 >
-                  {limit.plan === 'free' ? (isEn ? 'Upgrade to continue' : 'Upgrade untuk lanjut') : (isEn ? 'Switch plan' : 'Naik paket')}
+                  {limit.plan === 'free' ? miscMsg(profile.lang, 'upgradeGo') : miscMsg(profile.lang, 'switchPlan')}
                 </button>
               )}
             </motion.div>

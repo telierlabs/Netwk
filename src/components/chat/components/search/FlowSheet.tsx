@@ -26,7 +26,7 @@ import type { LoadingVariant } from '../../../../services/narratorService';
 import { summarizeCodeFlow } from '../../../../lib/codeCards';
 import { LOADING_CSS } from './LoadingIcons';
 import { AgentPill } from './AgentBrand';
-import { AGENT_TXT } from '../../../../lib/agentStatus';
+import { agentTxt } from '../../../../lib/agentStatus';
 import { loadingText } from '../../../../lib/loadingText';
 
 export interface FlowData {
@@ -154,7 +154,7 @@ export const FlowSheet = ({
 
   const codeFiles = v === 'code' ? (data.files || []) : [];
   const agentSteps = (data.agent?.steps || []).filter(s => s && s.title);
-  const atx = AGENT_TXT[lang === 'en' ? 'en' : 'id'];
+  const atx = agentTxt(lang);
   if (agentSteps.length > 0) {
     // Alur agent: memahami permintaan → tiap aksi (judul + logo app) → menyusun jawaban
     steps.push({ key: 'think', title: atx.think, body: null });

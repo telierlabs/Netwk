@@ -13,6 +13,8 @@ import type { Project } from '../../hooks/useProjects';
 import { subscribeAutomationOrigins, type AutomationOrigins } from '../../lib/reminderIntent';
 
 interface SidebarProps {
+  // true selama riwayat chat belum selesai dimuat → tampil kerangka berkilau
+  loading?: boolean;
   isOpen: boolean;
   // 0 = tertutup, 1 = terbuka penuh. Dikendalikan useSwipeSidebar (ikut jari)
   progress: MotionValue<number>;
@@ -161,6 +163,11 @@ const SHEET_ITEM = "w-full flex items-center gap-[18px] h-[62px] px-6 text-[20px
 
 // Animasi singkat saat chat naik ke atas setelah di-pin (ringan: cuma transform + opacity)
 const PIN_CSS = `
+@keyframes cy-sk-shine{from{background-position:200% 0}to{background-position:-200% 0}}
+.cy-sk{background:linear-gradient(100deg,var(--sf) 35%,var(--ib) 50%,var(--sf) 65%);background-size:200% 100%;animation:cy-sk-shine 1.4s linear infinite}
+@keyframes cy-fade-in{from{opacity:0}to{opacity:1}}
+.cy-fade-in{animation:cy-fade-in .35s ease-out both}
+@media (prefers-reduced-motion:reduce){.cy-sk{animation:none}.cy-fade-in{animation:none}}
 @keyframes cy-pin-in{from{opacity:.3;transform:translate3d(0,18px,0)}to{opacity:1;transform:translate3d(0,0,0)}}
 .cy-pin-in{animation:cy-pin-in .32s cubic-bezier(.2,.8,.2,1)}
 `;
@@ -333,11 +340,13 @@ interface ContentProps {
   onViewTasks: () => void;
   onOpenMenu: (row: RowData) => void;
   highlightId: string | null;
+  loading?: boolean;
+  profileLoading?: boolean;
 }
 
 const MobileSidebarContent = memo(({
   rows, activeChatId, customAvatar, customName, onSelectChat, onViewProfile, onViewGroup, onViewSaved, onViewProject,
-  onViewSearch, onClose, onNewChat, onViewTasks, onOpenMenu, highlightId
+  onViewSearch, onClose, onNewChat, onViewTasks, onOpenMenu, highlightId, loading = false, profileLoading = false
 }: ContentProps) => {
   const tx = usePageText('sidebar', TEXT);
   const filters = useMemo(() => makeFilters(tx), [tx]);
@@ -357,6 +366,7 @@ const MobileSidebarContent = memo(({
     if (highlightId) scrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
   }, [highlightId]);
 
+  const showSk = loading && !rows.some((r) => r.id !== 'initial');
   const selectChat = useCallback((id: string) => {
     onSelectChat(id);
     onClose();
@@ -367,11 +377,13 @@ const MobileSidebarContent = memo(({
       <style>{PIN_CSS}</style>
       <div className="px-6 pt-6 pb-2 flex items-center justify-between border-none">
         <button onClick={() => { onViewProfile(); onClose(); }} className="flex items-center gap-3 active:scale-95 transition-transform text-left">
-          <div className="w-10 h-10 rounded-full bg-[var(--text)] flex items-center justify-center flex-shrink-0 shadow-lg border border-[var(--bd)] overflow-hidden">
-            {customAvatar ? <img src={customAvatar} alt="Profile" referrerPolicy="no-referrer" className="w-full h-full object-cover" /> : <User size={22} className="text-[var(--bg)]" />}
+          <div className={cn("w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 border border-[var(--bd)] overflow-hidden", profileLoading ? "cy-sk" : "bg-[var(--text)] shadow-lg")}>
+            {profileLoading ? null : customAvatar ? <img src={customAvatar} alt="Profile" referrerPolicy="no-referrer" className="w-full h-full object-cover" /> : <User size={22} className="text-[var(--bg)]" />}
           </div>
           <div className="flex flex-col">
-            <span className="text-[18px] font-bold text-[var(--text)] tracking-tight leading-tight">{customName}</span>
+            {profileLoading
+              ? <span className="cy-sk" style={{ display: 'block', height: 14, width: 96, borderRadius: 7 }} />
+              : <span className="text-[18px] font-bold text-[var(--text)] tracking-tight leading-tight cy-fade-in">{customName}</span>}
           </div>
         </button>
         <button onClick={onClose} className="w-10 h-10 rounded-full bg-[var(--sf)] border border-[var(--bd)] flex items-center justify-center text-[var(--text)] hover:bg-[var(--ib)] active:scale-90 transition-transform">
@@ -445,16 +457,22 @@ const MobileSidebarContent = memo(({
 
         {/* Fade tipis tiap ganti filter (key = filter) */}
         <motion.div
-          key={filter}
+          key={filter + (showSk ? '-sk' : '')}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
-          transition={{ duration: 0.15 }}
+          transition={{ duration: showSk ? 0 : 0.3 }}
           className="flex flex-col gap-1"
         >
-          {visibleRows.length === 0 && (
+          {showSk && [82, 64, 92, 72, 86, 58, 76, 66].map((w, i) => (
+            <div key={'sk' + i} className="px-4 py-3 flex flex-col gap-2">
+              <div className="cy-sk" style={{ height: 13, width: w + '%', borderRadius: 7 }} />
+              <div className="cy-sk" style={{ height: 10, width: (w - 28) + '%', borderRadius: 5, opacity: 0.7 }} />
+            </div>
+          ))}
+          {!showSk && visibleRows.length === 0 && (
             <div className="px-4 py-6 text-center text-[13px] text-[var(--text)]/60 font-medium bg-[var(--sf)] rounded-2xl mx-2">{activeFilter.empty}</div>
           )}
-          {visibleRows.map((row) => (
+          {!showSk && visibleRows.map((row) => (
             <SessionRow
               key={row.id}
               row={row}
@@ -777,7 +795,7 @@ const ChatDialogs = memo(forwardRef<DialogHandle, DialogProps>(({ onDelete, onRe
 }));
 
 const SidebarImpl: React.FC<SidebarProps> = ({
-  progress, onClose, chatSessions, activeChatId, onSelectChat,
+  loading = false, progress, onClose, chatSessions, activeChatId, onSelectChat,
   onViewProfile, onViewGroup, onViewSaved, onViewProject, onViewSearch, onNewChat, onViewTasks,
   onRenameChat, onPinChat, onDeleteChat, onMoveToProject, onArchiveChat, onMarkChatRead,
   projects = NO_PROJECTS, groupSessions = NO_GROUPS, onSelectGroup
@@ -885,9 +903,11 @@ const SidebarImpl: React.FC<SidebarProps> = ({
   const vis = useTransform(progress, p => (p > 0.001 ? 'visible' : 'hidden') as 'visible' | 'hidden');
 
   // ── PROFIL DARI STORE TUNGGAL (nama & foto selalu sinkron dengan ProfilePage) ──
-  const { profile } = useProfile();
+  const { profile, loading: profileStateLoading } = useProfile();
+  const profileState = { loading: profileStateLoading };
   const customAvatar = profile.avatar;
   const customName = profile.name || 'User';
+  const profileLoading = profileState.loading && !profile.name && !profile.avatar;
 
   const handleArchive = useCallback((id: string, archived: boolean) => {
     onArchiveChat?.(id, archived);
@@ -960,6 +980,8 @@ const SidebarImpl: React.FC<SidebarProps> = ({
           onViewTasks={onViewTasks}
           onOpenMenu={handleOpenMenu}
           highlightId={highlightId}
+          loading={loading}
+          profileLoading={profileLoading}
         />
       </motion.div>
 

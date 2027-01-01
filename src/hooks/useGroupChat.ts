@@ -1,3 +1,4 @@
+import { isGroupAdmin } from '../lib/groupAdmin';
 import { useState, useEffect, useRef } from 'react';
 import { Message, GroupSession, GroupParticipant, AiPolicy } from '../types';
 import { formatTimestamp } from '../lib/utils';
@@ -61,7 +62,7 @@ type GroupSource = { title: string; url: string; srcType?: string; redirect?: st
 // 'members' → semua anggota boleh
 const getAiPolicy = (g: GroupSession): AiPolicy => (g.aiPolicy === 'members' ? 'members' : 'admin');
 const canManageAI = (g: GroupSession, uid?: string | null) =>
-  !!uid && (g.createdBy === uid || getAiPolicy(g) === 'members');
+  !!uid && (isGroupAdmin(g, uid) || getAiPolicy(g) === 'members');
 
 // ── Anggota BARU hanya melihat chat sejak dia bergabung ──
 // Waktu gabung disimpan di entri participants miliknya (joinedAt). Anggota lama / pembuat tidak punya joinedAt → melihat semuanya.
@@ -111,22 +112,22 @@ export function useGroupChat() {
   ): Promise<{ success: boolean; message?: string }> => {
     const groupId = activeGroupRef.current;
     const uid = auth.currentUser?.uid;
-    if (!groupId || !uid) return { success: false, message: 'Collaboration tidak ditemukan' };
+    if (!groupId || !uid) return { success: false, message: 'Kolaborasi tidak ditemukan' };
 
     const group = localGroupsRef.current.find(g => g.id === groupId);
-    if (!group) return { success: false, message: 'Collaboration tidak ditemukan' };
+    if (!group) return { success: false, message: 'Kolaborasi tidak ditemukan' };
     if (!canManageAI(group, uid)) return { success: false, message: 'Hanya admin yang bisa mengeluarkan AI' };
 
     const isTarget = (p: GroupParticipant) =>
       p.isAI && (p.id === participantId || (!!name && p.name === name));
-    if (!group.participants.some(isTarget)) return { success: false, message: 'AI ini sudah tidak ada di Collaboration' };
+    if (!group.participants.some(isTarget)) return { success: false, message: 'AI ini sudah tidak ada di Kolaborasi' };
 
     try {
       // Baca dokumen terbaru lalu tulis ulang daftar participants tanpa AI itu
       // (lebih aman daripada arrayRemove yang butuh objek persis sama)
       const ref = doc(db, 'groups', groupId);
       const snap = await getDoc(ref);
-      if (!snap.exists()) return { success: false, message: 'Collaboration tidak ditemukan' };
+      if (!snap.exists()) return { success: false, message: 'Kolaborasi tidak ditemukan' };
       const current = (snap.data().participants || []) as GroupParticipant[];
       await updateDoc(ref, { participants: current.filter(p => !isTarget(p)) });
       return { success: true };
@@ -243,9 +244,9 @@ export function useGroupChat() {
 
     // Admin mengganti aturan pengelolaan AI ('admin' / 'members')
     const handleAiPolicy = async (e: any) => {
-      const { id, aiPolicy, done } = e.detail || {};
+      const { id, aiPolicy, creditMode, creditUsers, done } = e.detail || {};
       const group = localGroupsRef.current.find(g => g.id === id);
-      if (!group || group.createdBy !== auth.currentUser?.uid) {
+      if (!group || !isGroupAdmin(group, auth.currentUser?.uid)) {
         done?.({ success: false, message: 'Hanya admin yang bisa mengubah ini' });
         return;
       }
@@ -254,7 +255,10 @@ export function useGroupChat() {
         return;
       }
       try {
-        await updateDoc(doc(db, 'groups', id), { aiPolicy });
+        const patch: Record<string, any> = { aiPolicy };
+        if (creditMode === 'all' || creditMode === 'selected') patch.creditMode = creditMode;
+        if (Array.isArray(creditUsers)) patch.creditUsers = creditUsers.filter((x: any) => typeof x === 'string').slice(0, 12);
+        await updateDoc(doc(db, 'groups', id), patch);
         done?.({ success: true });
       } catch (err) {
         console.error('Update aiPolicy failed', err);
@@ -353,11 +357,11 @@ export function useGroupChat() {
       const groupRef = doc(db, 'groups', groupId);
       const groupSnap = await getDoc(groupRef);
 
-      if (!groupSnap.exists()) return { success: false, message: "Collaboration tidak ditemukan" };
+      if (!groupSnap.exists()) return { success: false, message: "Kolaborasi tidak ditemukan" };
 
       const groupData = groupSnap.data() as GroupSession;
       if (groupData.memberIds?.includes(currentUser.uid)) return { success: true, alreadyMember: true };
-      if (groupData.memberIds && groupData.memberIds.length >= 11) return { success: false, message: "Collaboration penuh (maks 11 anggota)" };
+      if (groupData.memberIds && groupData.memberIds.length >= 11) return { success: false, message: "Kolaborasi penuh (maks 11 anggota)" };
 
       const newParticipant = { id: currentUser.uid, name: getMyName('Teman'), isAI: false, avatar: '', joinedAt: Date.now() };
 
@@ -372,17 +376,19 @@ export function useGroupChat() {
   const leaveGroup = async (groupId: string) => {
     if (!currentUser) return { success: false, message: "Belum login" };
     const group = localGroupsRef.current.find(g => g.id === groupId);
-    if (!group) return { success: false, message: "Collaboration tidak ditemukan" };
+    if (!group) return { success: false, message: "Kolaborasi tidak ditemukan" };
     if (group.createdBy === currentUser.uid) return { success: false, message: "Pembuat tidak bisa keluar." };
 
     const myParticipant = group.participants.find(p => p.id === currentUser.uid);
-    if (!myParticipant) return { success: false, message: "Bukan anggota Collaboration" };
+    if (!myParticipant) return { success: false, message: "Bukan anggota Kolaborasi" };
 
     try {
       const groupRef = doc(db, 'groups', groupId);
       await updateDoc(groupRef, {
         memberIds: arrayRemove(currentUser.uid),
-        participants: arrayRemove(myParticipant)
+        participants: arrayRemove(myParticipant),
+        // admin yang keluar juga dicabut dari daftar admin (aturan keamanan mewajibkan admins hanya berisi anggota)
+        ...((group.admins || []).includes(currentUser.uid) ? { admins: arrayRemove(currentUser.uid) } : {}),
       });
       if (activeGroupId === groupId) setActiveGroupId(null);
       return { success: true };
@@ -392,7 +398,7 @@ export function useGroupChat() {
   const deleteGroup = async (groupId: string) => {
     if (!currentUser) return { success: false, message: "Belum login" };
     const group = localGroupsRef.current.find(g => g.id === groupId);
-    if (!group) return { success: false, message: "Collaboration tidak ditemukan" };
+    if (!group) return { success: false, message: "Kolaborasi tidak ditemukan" };
     if (group.createdBy !== currentUser.uid) return { success: false, message: "Hanya admin yang bisa menghapus" };
 
     try {
@@ -949,7 +955,7 @@ Keunggulanmu sebagai ${model.label}: ${model.strengths}. Peran utamamu: ${model.
 
         // 🤖 AGENT di grup (maks 3 putaran): kartu izin muncul untuk SETIAP aksi, lalu hasilnya diringkas AI ke grup.
         if (agentOn) {
-          const cardNote = profileRef.current.lang === 'en'
+          const cardNote = (profileRef.current.lang && profileRef.current.lang !== 'id')
             ? 'The result will be shown in the group, visible to every member.'
             : 'Hasilnya akan tampil di grup dan terlihat semua anggota.';
           let call = parseAgentCall(fullText);

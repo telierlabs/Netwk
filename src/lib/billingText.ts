@@ -1,0 +1,90 @@
+// Pesan toast pembayaran, masa langganan dan jatah harian, dalam semua bahasa aplikasi.
+// Urutan: [bayar berhasil, bayar diproses, diperpanjang, hampir habis, sudah berakhir, jatah habis, gagal cek jatah]
+// {plan} diganti nama paket.
+const T: Record<string, string[]> = {
+  id: ['Pembayaran berhasil! Paket {plan} aktif', 'Pembayaran diproses, tunggu sebentar', 'Paket {plan} diperpanjang', 'Paket {plan} kamu hampir habis. Perpanjang supaya tetap lanjut.', 'Paket {plan} sudah berakhir. Kamu kembali ke paket Free. Perpanjang kapan saja.', 'Jatah habis. Terisi lagi jam 00.00 WIB', 'Gagal cek jatah, coba lagi'],
+  en: ['Payment received! {plan} plan active', 'Payment processing, please wait', '{plan} plan renewed', 'Your {plan} plan ends soon. Renew to keep going.', "Your {plan} plan has ended. You're back on Free. Renew anytime.", 'Allowance used up. Refills at 00:00 (Jakarta)', 'Could not check your quota, try again'],
+  ms: ['Pembayaran diterima! Pelan {plan} aktif', 'Pembayaran sedang diproses, sila tunggu', 'Pelan {plan} dilanjutkan', 'Pelan {plan} anda hampir tamat. Sambung semula untuk terus menggunakannya.', 'Pelan {plan} anda telah tamat. Anda kembali ke pelan Percuma. Sambung bila-bila masa.', 'Had harian habis. Diisi semula pada 00:00 (Jakarta)', 'Tidak dapat menyemak had anda, cuba lagi'],
+  jv: ['Pambayaran kasil! Paket {plan} aktif', 'Pambayaran lagi diproses, enteni sedhela', 'Paket {plan} diperpanjang', 'Paket {plan} sampeyan meh entek. Perpanjang supaya bisa terus.', 'Paket {plan} wis rampung. Sampeyan bali menyang paket Free. Perpanjang kapan wae.', 'Jatah entek. Diisi maneh jam 00.00 (Jakarta)', 'Gagal mriksa jatah, coba maneh'],
+  su: ['Pamayaran hasil! Paket {plan} aktip', 'Pamayaran keur diprosés, antosan sakedap', 'Paket {plan} diperpanjang', 'Paket {plan} anjeun rék béak. Perpanjang supados tetep lanjut.', 'Paket {plan} parantos réngsé. Anjeun balik ka paket Free. Perpanjang iraha waé.', 'Jatah béak. Diisi deui jam 00.00 (Jakarta)', 'Gagal mariksa jatah, cobian deui'],
+  fil: ['Natanggap ang bayad! Aktibo na ang {plan} plan', 'Pinoproseso ang bayad, pakihintay', 'Na-renew ang {plan} plan', 'Malapit nang matapos ang {plan} plan mo. I-renew para magpatuloy.', 'Tapos na ang {plan} plan mo. Balik ka na sa Free. Puwede kang mag-renew anumang oras.', 'Naubos na ang allowance. Mapupuno ulit ng 00:00 (Jakarta)', 'Hindi nasuri ang quota mo, subukan ulit'],
+  vi: ['Đã nhận thanh toán! Gói {plan} đã kích hoạt', 'Đang xử lý thanh toán, vui lòng chờ', 'Đã gia hạn gói {plan}', 'Gói {plan} của bạn sắp hết hạn. Hãy gia hạn để tiếp tục.', 'Gói {plan} của bạn đã hết hạn. Bạn đã quay về gói Miễn phí. Có thể gia hạn bất cứ lúc nào.', 'Đã hết hạn mức. Làm mới lúc 00:00 (Jakarta)', 'Không kiểm tra được hạn mức, hãy thử lại'],
+  th: ['ได้รับการชำระเงินแล้ว! แพ็กเกจ {plan} เปิดใช้งานแล้ว', 'กำลังประมวลผลการชำระเงิน โปรดรอสักครู่', 'ต่ออายุแพ็กเกจ {plan} แล้ว', 'แพ็กเกจ {plan} ของคุณใกล้หมดอายุ ต่ออายุเพื่อใช้งานต่อ', 'แพ็กเกจ {plan} ของคุณหมดอายุแล้ว คุณกลับมาใช้แพ็กเกจฟรี ต่ออายุได้ทุกเมื่อ', 'โควตาหมดแล้ว รีเซ็ตเวลา 00:00 (จาการ์ตา)', 'ตรวจสอบโควตาไม่ได้ ลองอีกครั้ง'],
+  'zh-CN': ['已收到付款！{plan} 套餐已生效', '付款处理中，请稍候', '{plan} 套餐已续期', '你的 {plan} 套餐即将到期，请续期以继续使用。', '你的 {plan} 套餐已到期，已回到免费套餐。可随时续期。', '额度已用完，将于 00:00（雅加达时间）重置', '无法检查额度，请重试'],
+  'zh-TW': ['已收到付款！{plan} 方案已啟用', '付款處理中，請稍候', '{plan} 方案已續訂', '你的 {plan} 方案即將到期，請續訂以繼續使用。', '你的 {plan} 方案已到期，已回到免費方案。隨時可以續訂。', '額度已用完，將於 00:00（雅加達時間）重置', '無法檢查額度，請再試一次'],
+  ja: ['お支払いを確認しました！{plan}プランが有効になりました', 'お支払いを処理中です。しばらくお待ちください', '{plan}プランを更新しました', '{plan}プランがまもなく終了します。更新して引き続きご利用ください。', '{plan}プランは終了しました。無料プランに戻りました。いつでも更新できます。', '利用枠を使い切りました。00:00（ジャカルタ時間）に回復します', '利用枠を確認できませんでした。もう一度お試しください'],
+  ko: ['결제가 완료되었습니다! {plan} 플랜이 활성화되었어요', '결제를 처리하는 중입니다. 잠시만 기다려 주세요', '{plan} 플랜이 갱신되었어요', '{plan} 플랜이 곧 종료됩니다. 계속 쓰려면 갱신해 주세요.', '{plan} 플랜이 종료되어 무료 플랜으로 돌아왔어요. 언제든 갱신할 수 있어요.', '사용량을 모두 썼어요. 00:00(자카르타 시간)에 다시 채워져요', '사용량을 확인하지 못했어요. 다시 시도해 주세요'],
+  hi: ['भुगतान मिल गया! {plan} प्लान सक्रिय हो गया', 'भुगतान प्रोसेस हो रहा है, कृपया प्रतीक्षा करें', '{plan} प्लान नवीनीकृत हो गया', 'आपका {plan} प्लान जल्द खत्म होने वाला है। जारी रखने के लिए नवीनीकरण करें।', 'आपका {plan} प्लान खत्म हो गया है। आप फिर Free प्लान पर हैं। कभी भी नवीनीकरण करें।', 'सीमा खत्म हो गई। 00:00 (जकार्ता समय) पर फिर भरेगी', 'सीमा जाँच नहीं हो सकी, फिर कोशिश करें'],
+  bn: ['পেমেন্ট পাওয়া গেছে! {plan} প্ল্যান চালু হয়েছে', 'পেমেন্ট প্রক্রিয়া হচ্ছে, একটু অপেক্ষা করুন', '{plan} প্ল্যান নবায়ন হয়েছে', 'আপনার {plan} প্ল্যান শিগগিরই শেষ হবে। চালিয়ে যেতে নবায়ন করুন।', 'আপনার {plan} প্ল্যান শেষ হয়েছে। আপনি আবার Free প্ল্যানে আছেন। যেকোনো সময় নবায়ন করুন।', 'সীমা শেষ। ০০:০০ (জাকার্তা সময়) এ আবার পূর্ণ হবে', 'সীমা যাচাই করা যায়নি, আবার চেষ্টা করুন'],
+  ta: ['கட்டணம் பெறப்பட்டது! {plan} திட்டம் செயல்படுகிறது', 'கட்டணம் செயலாக்கப்படுகிறது, சற்று காத்திருக்கவும்', '{plan} திட்டம் புதுப்பிக்கப்பட்டது', 'உங்கள் {plan} திட்டம் விரைவில் முடிவடையும். தொடர புதுப்பிக்கவும்.', 'உங்கள் {plan} திட்டம் முடிந்துவிட்டது. நீங்கள் மீண்டும் Free திட்டத்தில் உள்ளீர்கள். எப்போது வேண்டுமானாலும் புதுப்பிக்கலாம்.', 'வரம்பு தீர்ந்துவிட்டது. 00:00 (ஜகார்த்தா நேரம்) மணிக்கு மீண்டும் நிரம்பும்', 'வரம்பைச் சரிபார்க்க முடியவில்லை, மீண்டும் முயலவும்'],
+  te: ['చెల్లింపు అందింది! {plan} ప్లాన్ యాక్టివ్ అయింది', 'చెల్లింపు ప్రాసెస్ అవుతోంది, దయచేసి వేచి ఉండండి', '{plan} ప్లాన్ పునరుద్ధరించబడింది', 'మీ {plan} ప్లాన్ త్వరలో ముగుస్తుంది. కొనసాగడానికి పునరుద్ధరించండి.', 'మీ {plan} ప్లాన్ ముగిసింది. మీరు మళ్లీ Free ప్లాన్‌లో ఉన్నారు. ఎప్పుడైనా పునరుద్ధరించవచ్చు.', 'పరిమితి అయిపోయింది. 00:00 (జకార్తా సమయం) కి మళ్లీ నిండుతుంది', 'పరిమితిని తనిఖీ చేయలేకపోయాం, మళ్లీ ప్రయత్నించండి'],
+  mr: ['पेमेंट मिळाले! {plan} प्लॅन सक्रिय झाला', 'पेमेंटवर प्रक्रिया सुरू आहे, कृपया थांबा', '{plan} प्लॅनचे नूतनीकरण झाले', 'तुमचा {plan} प्लॅन लवकरच संपणार आहे. सुरू ठेवण्यासाठी नूतनीकरण करा.', 'तुमचा {plan} प्लॅन संपला आहे. तुम्ही पुन्हा Free प्लॅनवर आहात. केव्हाही नूतनीकरण करा.', 'मर्यादा संपली. 00:00 (जकार्ता वेळ) ला पुन्हा भरेल', 'मर्यादा तपासता आली नाही, पुन्हा प्रयत्न करा'],
+  ur: ['ادائیگی موصول ہو گئی! {plan} پلان فعال ہے', 'ادائیگی پر کارروائی ہو رہی ہے، براہِ کرم انتظار کریں', '{plan} پلان کی تجدید ہو گئی', 'آپ کا {plan} پلان جلد ختم ہو رہا ہے۔ جاری رکھنے کے لیے تجدید کریں۔', 'آپ کا {plan} پلان ختم ہو گیا ہے۔ آپ دوبارہ Free پلان پر ہیں۔ جب چاہیں تجدید کریں۔', 'حد ختم ہو گئی۔ 00:00 (جکارتا وقت) پر دوبارہ بھرے گی', 'حد چیک نہیں ہو سکی، دوبارہ کوشش کریں'],
+  ar: ['تم استلام الدفعة! باقة {plan} مفعّلة', 'جارٍ معالجة الدفعة، يرجى الانتظار', 'تم تجديد باقة {plan}', 'باقة {plan} الخاصة بك على وشك الانتهاء. جدّدها لتواصل الاستخدام.', 'انتهت باقة {plan}. عدت إلى الباقة المجانية. يمكنك التجديد في أي وقت.', 'انتهى الحد المسموح. يُعاد ملؤه عند 00:00 (توقيت جاكرتا)', 'تعذّر التحقق من الحد، حاول مرة أخرى'],
+  fa: ['پرداخت دریافت شد! پلن {plan} فعال است', 'پرداخت در حال پردازش است، لطفاً صبر کنید', 'پلن {plan} تمدید شد', 'پلن {plan} شما به‌زودی تمام می‌شود. برای ادامه تمدید کنید.', 'پلن {plan} شما تمام شد. به پلن رایگان برگشتید. هر زمان خواستید تمدید کنید.', 'سهمیه تمام شد. ساعت 00:00 (به وقت جاکارتا) دوباره پر می‌شود', 'بررسی سهمیه ممکن نشد، دوباره تلاش کنید'],
+  he: ['התשלום התקבל! חבילת {plan} פעילה', 'התשלום בעיבוד, אנא המתן', 'חבילת {plan} חודשה', 'חבילת {plan} שלך עומדת להסתיים. חדש כדי להמשיך.', 'חבילת {plan} שלך הסתיימה. חזרת לחבילה החינמית. אפשר לחדש בכל עת.', 'המכסה נגמרה. תתמלא שוב ב-00:00 (שעון ג׳קרטה)', 'לא ניתן לבדוק את המכסה, נסה שוב'],
+  tr: ['Ödeme alındı! {plan} paketi etkin', 'Ödeme işleniyor, lütfen bekle', '{plan} paketi yenilendi', '{plan} paketin yakında bitiyor. Devam etmek için yenile.', '{plan} paketin sona erdi. Ücretsiz pakete döndün. İstediğin zaman yenileyebilirsin.', 'Kullanım hakkı bitti. 00:00’da (Cakarta saati) yenilenir', 'Kullanım hakkı kontrol edilemedi, tekrar dene'],
+  es: ['¡Pago recibido! Plan {plan} activo', 'Procesando el pago, espera un momento', 'Plan {plan} renovado', 'Tu plan {plan} termina pronto. Renuévalo para seguir.', 'Tu plan {plan} ha terminado. Volviste al plan Free. Renueva cuando quieras.', 'Cupo agotado. Se recarga a las 00:00 (hora de Yakarta)', 'No se pudo comprobar tu cupo, inténtalo de nuevo'],
+  pt: ['Pagamento recebido! Plano {plan} ativo', 'Processando o pagamento, aguarde um momento', 'Plano {plan} renovado', 'Seu plano {plan} termina em breve. Renove para continuar.', 'Seu plano {plan} terminou. Você voltou ao plano Free. Renove quando quiser.', 'Limite esgotado. Recarrega às 00:00 (horário de Jacarta)', 'Não foi possível verificar seu limite, tente novamente'],
+  fr: ['Paiement reçu ! Forfait {plan} actif', 'Paiement en cours de traitement, patientez', 'Forfait {plan} renouvelé', 'Votre forfait {plan} se termine bientôt. Renouvelez-le pour continuer.', 'Votre forfait {plan} est terminé. Vous êtes revenu au forfait Free. Renouvelez quand vous voulez.', 'Quota épuisé. Rechargé à 00:00 (heure de Jakarta)', 'Impossible de vérifier votre quota, réessayez'],
+  de: ['Zahlung erhalten! Tarif {plan} aktiv', 'Zahlung wird verarbeitet, bitte warten', 'Tarif {plan} verlängert', 'Dein Tarif {plan} läuft bald ab. Verlängere ihn, um weiterzumachen.', 'Dein Tarif {plan} ist abgelaufen. Du bist wieder im Free-Tarif. Verlängern kannst du jederzeit.', 'Kontingent aufgebraucht. Wird um 00:00 Uhr (Jakarta) neu aufgefüllt', 'Kontingent konnte nicht geprüft werden, versuche es erneut'],
+  it: ['Pagamento ricevuto! Piano {plan} attivo', 'Pagamento in elaborazione, attendi un attimo', 'Piano {plan} rinnovato', 'Il tuo piano {plan} sta per scadere. Rinnovalo per continuare.', 'Il tuo piano {plan} è terminato. Sei tornato al piano Free. Rinnova quando vuoi.', 'Quota esaurita. Si ricarica alle 00:00 (ora di Giacarta)', 'Impossibile controllare la quota, riprova'],
+  nl: ['Betaling ontvangen! Abonnement {plan} actief', 'Betaling wordt verwerkt, even geduld', 'Abonnement {plan} verlengd', 'Je abonnement {plan} loopt binnenkort af. Verleng om door te gaan.', 'Je abonnement {plan} is afgelopen. Je zit weer op Free. Verleng wanneer je wilt.', 'Tegoed op. Wordt om 00:00 (Jakarta) aangevuld', 'Kon je tegoed niet controleren, probeer opnieuw'],
+  ca: ['Pagament rebut! Pla {plan} actiu', 'Processant el pagament, espera un moment', 'Pla {plan} renovat', 'El teu pla {plan} acaba aviat. Renova’l per continuar.', 'El teu pla {plan} ha acabat. Has tornat al pla Free. Renova quan vulguis.', 'Quota esgotada. Es recarrega a les 00:00 (hora de Jakarta)', 'No s’ha pogut comprovar la quota, torna-ho a provar'],
+  sv: ['Betalningen mottagen! {plan}-planen är aktiv', 'Betalningen behandlas, vänta ett ögonblick', '{plan}-planen förnyad', 'Din {plan}-plan tar snart slut. Förnya för att fortsätta.', 'Din {plan}-plan har tagit slut. Du är tillbaka på Free. Förnya när du vill.', 'Kvoten är slut. Fylls på igen 00:00 (Jakarta)', 'Kunde inte kontrollera kvoten, försök igen'],
+  no: ['Betalingen er mottatt! {plan}-planen er aktiv', 'Betalingen behandles, vent litt', '{plan}-planen er fornyet', '{plan}-planen din utløper snart. Forny for å fortsette.', '{plan}-planen din er utløpt. Du er tilbake på Free. Forny når du vil.', 'Kvoten er brukt opp. Fylles på igjen kl. 00:00 (Jakarta)', 'Kunne ikke sjekke kvoten, prøv igjen'],
+  da: ['Betalingen er modtaget! {plan}-planen er aktiv', 'Betalingen behandles, vent et øjeblik', '{plan}-planen er fornyet', 'Din {plan}-plan udløber snart. Forny for at fortsætte.', 'Din {plan}-plan er udløbet. Du er tilbage på Free. Forny når du vil.', 'Kvoten er brugt op. Fyldes op igen kl. 00:00 (Jakarta)', 'Kunne ikke tjekke kvoten, prøv igen'],
+  fi: ['Maksu vastaanotettu! {plan}-paketti on aktiivinen', 'Maksua käsitellään, odota hetki', '{plan}-paketti uusittu', '{plan}-pakettisi päättyy pian. Uusi se jatkaaksesi.', '{plan}-pakettisi on päättynyt. Olet taas Free-paketissa. Voit uusia milloin tahansa.', 'Kiintiö on käytetty. Täyttyy uudelleen klo 00.00 (Jakarta)', 'Kiintiötä ei voitu tarkistaa, yritä uudelleen'],
+  pl: ['Płatność otrzymana! Plan {plan} aktywny', 'Płatność jest przetwarzana, poczekaj chwilę', 'Plan {plan} odnowiony', 'Twój plan {plan} wkrótce się kończy. Odnów go, aby kontynuować.', 'Twój plan {plan} się zakończył. Wróciłeś do planu Free. Możesz odnowić go w każdej chwili.', 'Limit wyczerpany. Odnowi się o 00:00 (czas w Dżakarcie)', 'Nie udało się sprawdzić limitu, spróbuj ponownie'],
+  ru: ['Платёж получен! Тариф {plan} активен', 'Платёж обрабатывается, подождите', 'Тариф {plan} продлён', 'Ваш тариф {plan} скоро закончится. Продлите, чтобы продолжить.', 'Ваш тариф {plan} закончился. Вы снова на тарифе Free. Продлить можно в любое время.', 'Лимит исчерпан. Обновится в 00:00 (по Джакарте)', 'Не удалось проверить лимит, попробуйте ещё раз'],
+  uk: ['Платіж отримано! Тариф {plan} активний', 'Платіж обробляється, зачекайте', 'Тариф {plan} подовжено', 'Ваш тариф {plan} невдовзі закінчиться. Подовжте, щоб продовжити.', 'Ваш тариф {plan} закінчився. Ви знову на тарифі Free. Подовжити можна будь-коли.', 'Ліміт вичерпано. Оновиться о 00:00 (за Джакартою)', 'Не вдалося перевірити ліміт, спробуйте ще раз'],
+};
+export type BillingKey = 'paid' | 'processing' | 'renewed' | 'soon' | 'ended' | 'limit' | 'quotaFail';
+const IDX: Record<BillingKey, number> = { paid: 0, processing: 1, renewed: 2, soon: 3, ended: 4, limit: 5, quotaFail: 6 };
+export function billingMsg(lang: string, key: BillingKey, plan = ''): string {
+  const row = T[lang] || T.en;
+  return (row[IDX[key]] || T.en[IDX[key]]).replace('{plan}', plan);
+}
+
+// Tambahan pesan saat jatah habis: kerjaan tidak hilang, lanjutkan setelah jatah terisi lagi
+const SAVED: Record<string, string> = {
+  id: 'Obrolanmu tersimpan. Ketik "lanjutkan" setelah itu dan Cylen meneruskan kerjaan tadi.',
+  en: 'Your chat is saved. Type "continue" afterwards and Cylen picks up where it left off.',
+  ms: 'Perbualan anda disimpan. Taip "teruskan" selepas itu dan Cylen menyambung kerja tadi.',
+  jv: 'Obrolanmu kesimpen. Ketik "lanjutna" sakwise iku lan Cylen nerusake gaweyan mau.',
+  su: 'Obrolan anjeun disimpen. Ketik "lanjutkeun" saenggeus éta sarta Cylen neruskeun pagawéan tadi.',
+  fil: 'Naka-save ang chat mo. I-type ang "ituloy" pagkatapos at ipagpapatuloy ni Cylen ang trabaho.',
+  vi: 'Cuộc trò chuyện đã được lưu. Sau đó gõ "tiếp tục" và Cylen sẽ làm tiếp việc đang dở.',
+  th: 'แชทของคุณถูกบันทึกแล้ว หลังจากนั้นพิมพ์ "ทำต่อ" แล้ว Cylen จะทำงานต่อจากเดิม',
+  'zh-CN': '聊天已保存。之后输入“继续”，Cylen 会接着刚才的工作。',
+  'zh-TW': '聊天已儲存。之後輸入「繼續」，Cylen 會接著剛才的工作。',
+  ja: 'チャットは保存されています。その後「続けて」と入力すると、Cylenが続きから作業します。',
+  ko: '채팅은 저장되어 있어요. 이후 "계속"이라고 입력하면 Cylen이 하던 작업을 이어서 해요.',
+  hi: 'आपकी चैट सेव है। इसके बाद "जारी रखो" लिखें, Cylen वहीं से काम आगे बढ़ाएगा।',
+  bn: 'আপনার চ্যাট সংরক্ষিত আছে। এরপর "চালিয়ে যাও" লিখুন, Cylen আগের কাজ থেকেই এগোবে।',
+  ta: 'உங்கள் அரட்டை சேமிக்கப்பட்டது. பிறகு "தொடர்" என்று தட்டச்சு செய்யுங்கள், Cylen விட்ட இடத்திலிருந்து தொடரும்.',
+  te: 'మీ చాట్ సేవ్ అయింది. తర్వాత "కొనసాగించు" అని టైప్ చేయండి, Cylen ఆపిన చోటి నుండి కొనసాగిస్తుంది.',
+  mr: 'तुमची चॅट सेव्ह आहे. नंतर "पुढे चालू ठेवा" टाइप करा, Cylen थांबलेल्या ठिकाणापासून पुढे करेल.',
+  ur: 'آپ کی چیٹ محفوظ ہے۔ اس کے بعد "جاری رکھو" لکھیں، Cylen وہیں سے کام آگے بڑھائے گا۔',
+  ar: 'تم حفظ محادثتك. بعدها اكتب "أكمل" وسيتابع Cylen من حيث توقف.',
+  fa: 'گفتگوی شما ذخیره شده است. بعد از آن «ادامه بده» را بنویسید و Cylen کار را از همان‌جا ادامه می‌دهد.',
+  he: 'הצ׳אט שלך נשמר. אחר כך כתבו "המשך" ו-Cylen ימשיך מאיפה שעצר.',
+  tr: 'Sohbetin kayıtlı. Sonrasında "devam et" yaz, Cylen kaldığı yerden sürdürsün.',
+  es: 'Tu chat está guardado. Después escribe "continúa" y Cylen sigue donde lo dejó.',
+  pt: 'Seu chat está salvo. Depois digite "continue" e o Cylen retoma de onde parou.',
+  fr: 'Votre discussion est enregistrée. Ensuite, écrivez « continue » et Cylen reprend où il s’était arrêté.',
+  de: 'Dein Chat ist gespeichert. Schreib danach „weiter“ und Cylen macht dort weiter, wo er aufgehört hat.',
+  it: 'La chat è salvata. Poi scrivi "continua" e Cylen riprende da dove si era fermato.',
+  nl: 'Je chat is opgeslagen. Typ daarna "ga door" en Cylen gaat verder waar hij bleef.',
+  ca: 'El xat està desat. Després escriu "continua" i Cylen segueix pel punt on ho va deixar.',
+  sv: 'Din chatt är sparad. Skriv "fortsätt" efteråt så fortsätter Cylen där den slutade.',
+  no: 'Chatten din er lagret. Skriv "fortsett" etterpå, så fortsetter Cylen der den slapp.',
+  da: 'Din chat er gemt. Skriv "fortsæt" bagefter, så fortsætter Cylen, hvor den slap.',
+  fi: 'Keskustelusi on tallennettu. Kirjoita sen jälkeen "jatka", niin Cylen jatkaa siitä mihin jäi.',
+  pl: 'Czat jest zapisany. Potem napisz „kontynuuj”, a Cylen podejmie pracę od miejsca, w którym skończył.',
+  ro: 'Conversația este salvată. Apoi scrie „continuă” și Cylen reia de unde a rămas.',
+  ru: 'Чат сохранён. После этого напишите «продолжай», и Cylen продолжит с того места.',
+  uk: 'Чат збережено. Після цього напишіть «продовжуй», і Cylen продовжить з того місця.',
+};
+SAVED.zh = SAVED['zh-CN'];
+export const limitSavedMsg = (lang: string): string => SAVED[lang] || SAVED[String(lang || '').split('-')[0]] || SAVED.en;

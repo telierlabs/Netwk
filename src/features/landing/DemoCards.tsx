@@ -44,7 +44,10 @@ export const DemoCards: React.FC<DemoCardsProps> = ({ onNavigate }) => {
           </div>
         </div>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 24px', borderTop: '1px solid rgba(255,255,255,0.04)' }}>
-          <span style={{ fontSize: '14px', color: '#666', fontWeight: 500, fontFamily: 'Sora' }}>Build</span>
+          <span style={{ fontSize: '14px', color: '#666', fontWeight: 500, fontFamily: 'Sora', display: 'inline-flex', alignItems: 'center', gap: '10px' }}>
+            Build
+            <span style={{ fontSize: '11px', color: '#f39c12', background: 'rgba(243,156,18,0.1)', border: '1px solid rgba(243,156,18,0.25)', padding: '3px 9px', borderRadius: '100px', fontWeight: 500, letterSpacing: '0.2px' }}>Coming soon</span>
+          </span>
           <span style={{ fontSize: '14px', color: '#fff', cursor: 'pointer', fontFamily: 'Sora' }}>Explore &rarr;</span>
         </div>
       </div>
@@ -70,13 +73,13 @@ export const DemoCards: React.FC<DemoCardsProps> = ({ onNavigate }) => {
         <div style={{ padding: '40px 24px', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '6px', minHeight: '160px' }}>
            {/* 👇 Bar diperbanyak biar ngelebar */}
            {[2, 3, 4, 5, 6, 8, 10, 12, 14, 16, 20, 16, 14, 12, 10, 8, 6, 5, 4, 3, 2].map((h, i) => (
-             <div key={i} style={{ 
+             <div key={i} className="demo-wave" style={{ 
                width: '6px', /* 👇 Width diperbesar dikit */
                height: `${h * 4}px`, /* 👇 Proporsi tinggi disesuaikan */
                background: 'linear-gradient(to top, #444444, #e0e0e0)', 
                borderRadius: '10px', 
                /* 👇 Delay animasi dibikin lebih halus */
-               animation: `wave 1.2s ease-in-out infinite ${i * 0.08}s` 
+               animation: `wave 1.2s ease-in-out infinite ${i * 0.08}s`, willChange: 'transform'
              }}></div>
            ))}
         </div>
@@ -86,8 +89,22 @@ export const DemoCards: React.FC<DemoCardsProps> = ({ onNavigate }) => {
         </div>
       </div>
 
+      {/* Ringkasan kemampuan (hanya yang sudah ada; yang belum ada diberi label Coming soon) */}
+      <div style={{ paddingTop: '16px', textAlign: 'left' }}>
+        <div style={{ fontSize: '13px', color: '#666', marginBottom: '14px', paddingLeft: '4px' }}>What Cylen can do</div>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+          {['Chat', 'Web search', 'Images', 'Video', 'Voice conversations', 'Documents', 'Coding in chat', 'AI agents', 'Group collaboration', 'Scheduled tasks'].map(c => (
+            <span key={c} style={{ fontSize: '13px', color: '#ccc', background: '#131313', border: '1px solid rgba(255,255,255,0.06)', padding: '8px 14px', borderRadius: '100px' }}>{c}</span>
+          ))}
+          <span style={{ fontSize: '13px', color: '#888', background: 'transparent', border: '1px dashed rgba(255,255,255,0.14)', padding: '8px 14px', borderRadius: '100px' }}>Coding on your computer &middot; <span style={{ color: '#f39c12' }}>Coming soon</span></span>
+        </div>
+      </div>
+
       {/* Kumpulan Animasi CSS */}
       <style>{`
+        @media (prefers-reduced-motion: reduce) {
+          .anim-chat-user, .anim-chat-ai, .anim-build-1, .anim-build-2, .anim-build-3, .demo-wave { animation: none !important; opacity: 1 !important; transform: none !important; }
+        }
         @keyframes wave { 
           0%, 100% { transform: scaleY(1); } 
           50% { transform: scaleY(1.5); } 

@@ -1,4 +1,6 @@
-import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo, startTransition } from 'react';
+import React, { Suspense, useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo, startTransition } from 'react';
+import { agentT } from './lib/agentText';
+import { lazyPage, preloadPagesWhenIdle } from './lib/lazyPages';
 import { AnimatePresence, motion } from 'motion/react';
 import { cn } from './lib/utils';
 import { useChat } from './hooks/useChat';
@@ -14,6 +16,7 @@ import { splitPasted, hasPasted } from './lib/pasted';
 import { useMemory } from './hooks/useMemory';
 // ── BARU: profil user (nama & foto) buat sidebar desktop
 // ── freezeProfile / unfreezeProfile: dipakai saat hapus akun
+import { RatingCard } from './components/chat/RatingCard';
 import { useProfile, freezeProfile, unfreezeProfile } from './hooks/useProfile';
 // ── BARU: status langganan (buat notifikasi "Pembayaran berhasil, paket aktif")
 import { useSubscription } from './hooks/useSubscription';
@@ -31,36 +34,36 @@ import { PromoPill } from './components/paywall/PromoPill';
 import { ChatPage } from './pages/ChatPage';
 import { ProfilePage } from './pages/ProfilePage';
 // ── BARU: halaman Edit Profile (nama, tahun lahir, email) ──
-import { EditProfilePage } from './pages/EditProfilePage';
+const EditProfilePage = lazyPage(() => import('./pages/EditProfilePage'), m => m.EditProfilePage);
 // ── BARU: halaman Notifikasi & Izin (notif, lokasi, mikrofon, kamera) ──
-import { PermissionsPage } from './pages/PermissionsPage';
-import { GroupChatPage } from './pages/GroupChatPage';
-import { GroupListPage } from './pages/GroupListPage';
-import { GroupProfilePage } from './pages/GroupProfilePage';
-import { SavedPage } from './pages/SavedPage';
-import { ProjectPage } from './pages/ProjectPage';
-import { SearchPage } from './pages/SearchPage';
-import { MemoryPage } from './pages/MemoryPage';
-import { AiSettings } from './pages/AiSettings';
-import { LanguagePage } from './pages/LanguagePage';
-import { VoicePage } from './pages/VoicePage';
-import { KidsModePage } from './pages/KidsModePage';
-import { TasksPage } from './pages/TasksPage'; 
-import { HapticsPage } from './pages/HapticsPage'; 
-import { ReportPage } from './pages/ReportPage';
-import { AppearancePage } from './pages/AppearancePage';
-import { UsagePage } from './pages/UsagePage';
-import { IntegrationPage } from './pages/IntegrationPage';
+const PermissionsPage = lazyPage(() => import('./pages/PermissionsPage'), m => m.PermissionsPage);
+const GroupChatPage = lazyPage(() => import('./pages/GroupChatPage'), m => m.GroupChatPage);
+const GroupListPage = lazyPage(() => import('./pages/GroupListPage'), m => m.GroupListPage);
+const GroupProfilePage = lazyPage(() => import('./pages/GroupProfilePage'), m => m.GroupProfilePage);
+const SavedPage = lazyPage(() => import('./pages/SavedPage'), m => m.SavedPage);
+const ProjectPage = lazyPage(() => import('./pages/ProjectPage'), m => m.ProjectPage);
+const SearchPage = lazyPage(() => import('./pages/SearchPage'), m => m.SearchPage);
+const MemoryPage = lazyPage(() => import('./pages/MemoryPage'), m => m.MemoryPage);
+const AiSettings = lazyPage(() => import('./pages/AiSettings'), m => m.AiSettings);
+const LanguagePage = lazyPage(() => import('./pages/LanguagePage'), m => m.LanguagePage);
+const VoicePage = lazyPage(() => import('./pages/VoicePage'), m => m.VoicePage);
+const KidsModePage = lazyPage(() => import('./pages/KidsModePage'), m => m.KidsModePage);
+const TasksPage = lazyPage(() => import('./pages/TasksPage'), m => m.TasksPage);
+const HapticsPage = lazyPage(() => import('./pages/HapticsPage'), m => m.HapticsPage);
+const ReportPage = lazyPage(() => import('./pages/ReportPage'), m => m.ReportPage);
+const AppearancePage = lazyPage(() => import('./pages/AppearancePage'), m => m.AppearancePage);
+const UsagePage = lazyPage(() => import('./pages/UsagePage'), m => m.UsagePage);
+const IntegrationPage = lazyPage(() => import('./pages/IntegrationPage'), m => m.IntegrationPage);
 // ── BARU: Penyimpanan (pemakaian + kapasitas per paket), Model AI (daftar model + popup), TelierNews (media berita) ──
-import { StoragePage } from './pages/StoragePage';
-import { ModelsPage } from './pages/ModelsPage';
-import { TelierNewsPage } from './pages/TelierNewsPage';
+const StoragePage = lazyPage(() => import('./pages/StoragePage'), m => m.StoragePage);
+const ModelsPage = lazyPage(() => import('./pages/ModelsPage'), m => m.ModelsPage);
+const TelierNewsPage = lazyPage(() => import('./pages/TelierNewsPage'), m => m.TelierNewsPage);
 // 🤖 BARU: setelah login GitHub / Gmail / Drive, user dikembalikan ke Cylen dan langsung melihat layar "tersambung"
 import { peekAgentFlash } from './lib/agent';
 // 🤖 BARU: kartu izin aksi agent (pengganti popup bawaan browser), dipakai chat pribadi dan grup
 import { AgentActionHost } from './components/chat/AgentActionCard';
 // ── BARU: halaman gabungan Data & Privasi (menggantikan SecurityPage + ExportDataPage) ──
-import { DataPrivacyPage } from './pages/DataPrivacyPage';
+const DataPrivacyPage = lazyPage(() => import('./pages/DataPrivacyPage'), m => m.DataPrivacyPage);
 import { LoginPage } from './pages/LoginPage';
 import { isPublicLandingPath } from './lib/landingRoutes';
 // ← BARU: tombol ganti tema light/dark untuk landing page (+ CSS variable-nya)
@@ -74,6 +77,7 @@ import { Theme, Font, View } from './types';
 import { FONTS } from './constants';
 import { useT, usePageText } from './lib/i18n';
 import { APP_NS, APP_TEXT } from './lib/appText';
+import { billingMsg, limitSavedMsg } from './lib/billingText';
 import { initSmoothKeyboard } from './lib/keyboard';
 import { Search, User as UserIcon, Settings, Library, Users, ChevronsLeft, ChevronsRight, PenSquare, Clock, MoreHorizontal, Edit2, Pin, Trash2, Folder, FolderMinus, Check } from 'lucide-react';
 
@@ -261,9 +265,11 @@ const ToastHost: React.FC<{ isDesktop: boolean }> = ({ isDesktop }) => {
   useEffect(() => {
     let timer: number | undefined;
     const on = (e: any) => {
-      setToast(String(e?.detail ?? ''));
+      const msg = String(e?.detail ?? '');
+      setToast(msg);
       window.clearTimeout(timer);
-      timer = window.setTimeout(() => setToast(null), 2200);
+      // pesan panjang tampil lebih lama supaya sempat dibaca (maks 7 detik)
+      timer = window.setTimeout(() => setToast(null), Math.min(7000, Math.max(2200, msg.length * 60)));
     };
     window.addEventListener(TOAST_EVENT, on);
     return () => { window.removeEventListener(TOAST_EVENT, on); window.clearTimeout(timer); };
@@ -271,13 +277,13 @@ const ToastHost: React.FC<{ isDesktop: boolean }> = ({ isDesktop }) => {
   return (
     <AnimatePresence>
       {/* ✅ z-index toast dinaikkan (100 → 400) supaya toast tetap kelihatan di atas sidebar (z-200/201) */}
-      {toast && (<motion.div initial={{opacity:0, y:20, x:'-50%'}} animate={{opacity:1, y:0, x:'-50%'}} exit={{opacity:0, y:20, x:'-50%'}} transition={{ duration: 0.2, ease: "easeOut" }} className={cn('fixed left-1/2 bg-[var(--ac)] text-[var(--at)] px-6 rounded-full z-[400] whitespace-nowrap', isDesktop ? 'bottom-8 py-2.5 text-sm font-medium shadow-2xl' : 'bottom-32 py-3 text-[14px] font-bold shadow-[0_10px_40px_rgba(0,0,0,0.2)] border border-white/10')}>{toast}</motion.div>)}
+      {toast && (<motion.div initial={{opacity:0, y:20, x:'-50%'}} animate={{opacity:1, y:0, x:'-50%'}} exit={{opacity:0, y:20, x:'-50%'}} transition={{ duration: 0.2, ease: "easeOut" }} className={cn('fixed left-1/2 bg-[var(--ac)] text-[var(--at)] px-6 rounded-[26px] z-[400] max-w-[90vw] text-center', isDesktop ? 'bottom-8 py-2.5 text-sm font-medium shadow-2xl' : 'bottom-32 py-3 text-[14px] font-bold shadow-[0_10px_40px_rgba(0,0,0,0.2)] border border-white/10')}>{toast}</motion.div>)}
     </AnimatePresence>
   );
 };
 
 // ── Sidebar desktop (desain asli desktop, bisa collapse) ──
-const DesktopSidebar: React.FC<any> = ({ collapsed, onToggle, view, onViewProfile, onViewGroup, onViewSaved, onViewProject, onViewSearch, onViewTasks, onNewChat, chatSessions, activeChatId, onSelectChat, onRenameChat, onPinChat, onDeleteChat, onMoveToProject, projects }) => {
+const DesktopSidebar: React.FC<any> = ({ loading, collapsed, onToggle, view, onViewProfile, onViewGroup, onViewSaved, onViewProject, onViewSearch, onViewTasks, onNewChat, chatSessions, activeChatId, onSelectChat, onRenameChat, onPinChat, onDeleteChat, onMoveToProject, projects }) => {
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const sx = usePageText(SIDEBAR_NS, SIDEBAR_TEXT);
   const ax = usePageText(APP_NS, APP_TEXT);
@@ -320,8 +326,11 @@ const DesktopSidebar: React.FC<any> = ({ collapsed, onToggle, view, onViewProfil
       {!collapsed && (
         <div className="flex-1 overflow-y-auto px-3 flex flex-col gap-1 min-h-0" style={{scrollbarWidth:'none'}}>
           <div className="text-[10px] font-bold uppercase tracking-widest text-[var(--mu)] px-1 mb-1 mt-1">{sx.conversations}</div>
-          {filtered.map((session:any) => (
-            <div key={session.id} className="relative group">
+          {loading && !filtered.some((s:any) => s.id !== 'initial') && [78, 62, 90, 70, 84, 58].map((w, i) => (
+            <div key={'sk'+i} className="px-3 py-3"><div className="cy-sk" style={{ height: 12, width: w + '%', borderRadius: 6 }} /></div>
+          ))}
+          {!(loading && !filtered.some((s:any) => s.id !== 'initial')) && filtered.map((session:any) => (
+            <div key={session.id} className="relative group cy-fade-in">
               <button onClick={() => onSelectChat(session.id)} className={cn('w-full flex items-start gap-2.5 px-3 py-2.5 rounded-xl transition-colors text-left', activeChatId === session.id ? 'bg-[var(--sf)]' : 'hover:bg-[var(--sf)]')}>
                 <div className={cn('w-1.5 h-1.5 rounded-full mt-1.5 flex-shrink-0', activeChatId === session.id ? 'bg-[var(--ac)]' : 'bg-[var(--bd)]')}/>
                 <div className="flex-1 min-w-0 pr-6">
@@ -531,11 +540,19 @@ export default function App() {
   const { projects, createProject, updateProject, deleteProject } = useProjects();
   // 🔧 BARU: searchSources = daftar sumber pencarian yang sedang masuk (buat loading pencarian)
   // ✅ BARU: setChatProject = masukkan / keluarkan chat dari halaman Project (dipilih user lewat titik tiga)
-  const { chatSessions, activeChatId, setActiveChatId, messages, isSending, isSearching, webCount, postCount, searchSources, searchStage, searchQueries, searchTopic, searchStartedAt, searchNotes, loadingVariant, activityStatus, sendMessage, createNewChat, togglePin, pinnedMessages, retryLastMessage, chatMode, setChatMode, isTemporary, renameChatSession, pinChatSession, deleteChatSession, archiveChatSession, markChatRead, setChatProject } = useChat(projects);
+  const { chatsReady, chatSessions, activeChatId, setActiveChatId, messages, isSending, isSearching, webCount, postCount, searchSources, searchStage, searchQueries, searchTopic, searchStartedAt, searchNotes, loadingVariant, activityStatus, sendMessage, createNewChat, togglePin, pinnedMessages, retryLastMessage, chatMode, setChatMode, isTemporary, renameChatSession, pinChatSession, deleteChatSession, archiveChatSession, markChatRead, setChatProject } = useChat(projects);
   // ← thinkingAI ditambahin biar animasi "AI SEDANG BERPIKIR..." muncul di chat grup
   const { activeGroup, groupSessions, setActiveGroupId, isSending: isGroupSending, thinkingAI, createGroup, addParticipant, removeParticipant, sendGroupMessage, joinGroup, leaveGroup, deleteGroup } = useGroupChat();
   // ← BARU: favorit / pin / arsip / belum dibaca daftar Collaboration (Firestore groupPrefs/{uid}).
   // Argumen ketiga = grup yang sedang dibuka di halaman chat grup → otomatis dianggap sudah dibaca.
+  // Jumlah pesan yang DIKIRIM user ini di semua grup (untuk kartu penilaian grup). Hitungan ringan, hanya saat data grup berubah.
+  const myGroupMsgCount = useMemo(() => {
+    const me = user?.uid;
+    if (!me) return 0;
+    let n = 0;
+    for (const g of groupSessions) for (const m of (g.messages || []) as any[]) if (m && m.senderId === me && !m.deleted && !m.notice && m.role === 'user') n++;
+    return n;
+  }, [groupSessions, user?.uid]);
   const gp = useGroupPrefs(groupSessions, user?.uid, view === 'group-chat' ? (activeGroup?.id ?? null) : null);
   // Simpan grup terakhir supaya halaman grup tidak kosong sesaat selama animasi turun (mis. setelah keluar / hapus grup)
   const lastGroupRef = useRef<typeof activeGroup>(activeGroup);
@@ -546,8 +563,8 @@ export default function App() {
   const keepCallPage = !!myCall && myCall.groupId === groupForLayer?.id;
   const blockOtherGroup = (id: string) => {
     if (myCall && myCall.groupId !== id) {
-      showToast(themeProfile.lang === 'en'
-        ? `You're still on a call in "${myCall.title}". End it first to open another group.`
+      showToast(themeProfile.lang && themeProfile.lang !== 'id'
+        ? agentT(themeProfile.lang, `You're still on a call in "{title}". End it first to open another group.`).replace('{title}', myCall.title)
         : `Kamu masih di panggilan "${myCall.title}". Akhiri dulu untuk membuka grup lain.`);
       return true;
     }
@@ -654,10 +671,11 @@ export default function App() {
   //    (yaitu setelah server menerima konfirmasi bayar dari DOKU), atau saat kembali dari halaman bayar.
   //    Saat app baru dibuka / baru login, TIDAK ada toast (yang pertama dimuat cuma dicatat).
   const sub = useSubscription();
+  // Halaman lain diunduh diam-diam saat senggang, jadi waktu dibuka langsung muncul
+  useEffect(() => { preloadPagesWhenIdle(); }, []);
   const prevSubRef = useRef<{ active: boolean; exp: number } | null>(null);
   useEffect(() => {
     if (sub.loading) { prevSubRef.current = null; return; }
-    const en = themeProfile.lang === 'en';
     const plan = PLAN_LABEL[sub.plan] || 'Lite';
     const prev = prevSubRef.current;
     prevSubRef.current = { active: sub.isActive, exp: sub.expiresAt || 0 };
@@ -666,33 +684,54 @@ export default function App() {
       // pemuatan pertama
       if (paymentReturnRef.current) {
         paymentReturnRef.current = false;
-        showToast(sub.isActive
-          ? (en ? `Payment received! ${plan} plan active` : `Pembayaran berhasil! Paket ${plan} aktif`)
-          : (en ? 'Payment processing, please wait' : 'Pembayaran diproses, tunggu sebentar'));
+        // Hanya kalau langganan benar-benar aktif. Kembali dari halaman DOKU tanpa membayar = tidak ada pesan apa pun (tidak spam).
+        // Kalau ternyata sudah bayar tapi konfirmasi telat, pesan "aktif" muncul sendiri begitu langganan aktif (cabang di bawah).
+        if (sub.isActive) showToast(billingMsg(themeProfile.lang, 'paid', plan));
       }
       return;
     }
 
     if (sub.isActive && (!prev.active || (sub.expiresAt || 0) > prev.exp)) {
       showToast(prev.active
-        ? (en ? `${plan} plan renewed` : `Paket ${plan} diperpanjang`)
-        : (en ? `Payment received! ${plan} plan active` : `Pembayaran berhasil! Paket ${plan} aktif`));
+        ? billingMsg(themeProfile.lang, 'renewed', plan)
+        : billingMsg(themeProfile.lang, 'paid', plan));
     }
   }, [sub.loading, sub.isActive, sub.expiresAt, sub.plan, themeProfile.lang, showToast]);
+
+  // Pemberitahuan masa langganan di dalam aplikasi: paket mau habis (< 24 jam) dan paket sudah habis.
+  // Sekali per masa aktif (diingat di browser). Perpanjang tetap manual lewat tombol Perpanjang.
+  useEffect(() => {
+    if (sub.loading) return;
+    const once = (key: string): boolean => {
+      try {
+        if (localStorage.getItem(key)) return false;
+        localStorage.setItem(key, '1');
+      } catch { /* abaikan */ }
+      return true;
+    };
+    if (sub.isActive && !sub.isTest && sub.expiresAt && sub.expiresAt - Date.now() <= 86400000 && once(`cy_sub_warn_${sub.expiresAt}`)) {
+      const plan = PLAN_LABEL[sub.plan] || 'Lite';
+      showToast(billingMsg(themeProfile.lang, 'soon', plan));
+      return;
+    }
+    if (!sub.isActive && sub.endedAt && Date.now() - sub.endedAt < 7 * 86400000 && once(`cy_sub_end_${sub.endedAt}`)) {
+      const plan = PLAN_LABEL[sub.endedPlan || 'lite'] || 'Lite';
+      showToast(billingMsg(themeProfile.lang, 'ended', plan));
+    }
+  }, [sub.loading, sub.isActive, sub.isTest, sub.expiresAt, sub.endedAt, sub.endedPlan, sub.plan, themeProfile.lang, showToast]);
 
   // ── BARU: JATAH CHAT HARIAN ──
   // Server (api/chat-gate) yang menghitung. Kalau habis / gagal dicek, pesan TIDAK dikirim.
   const quotaBusy = useRef(false);
-  const quotaOk = useCallback(async (): Promise<boolean> => {
+  const quotaOk = useCallback(async (groupId?: string): Promise<boolean> => {
     if (quotaBusy.current) return false; // anti dobel-tap
     quotaBusy.current = true;
     try {
-      const r = await consumeQuota();
+      const r = await consumeQuota(groupId);
       if (r.ok) return true;
-      const en = themeProfile.lang === 'en';
       showToast(r.reason === 'limit'
-        ? (en ? 'Allowance used up. Refills at 00:00 (Jakarta)' : 'Jatah habis. Terisi lagi jam 00.00 WIB')
-        : (en ? 'Could not check your quota, try again' : 'Gagal cek jatah, coba lagi'));
+        ? `${billingMsg(themeProfile.lang, 'limit')}. ${limitSavedMsg(themeProfile.lang)}`
+        : billingMsg(themeProfile.lang, 'quotaFail'));
       return false;
     } finally {
       quotaBusy.current = false;
@@ -909,7 +948,7 @@ export default function App() {
   const stableRetry      = useStableCallback(async (...a: any[]) => { if (!(await quotaOk())) return; (retryLastMessage as any)(...a); });
   // chat grup: hanya pesan yang memanggil AI (mengandung @) yang memakai jatah
   const gatedGroupSend   = useStableCallback(async (text: string, images?: string[], pdfs?: any[]) => {
-    return (sendGroupMessage as any)(text, images, pdfs, /@\w+/.test(text || '') ? quotaOk : undefined);
+    return (sendGroupMessage as any)(text, images, pdfs, /@\w+/.test(text || '') ? (() => quotaOk(activeGroup?.id)) : undefined);
   });
   const stableModeChange = useStableCallback((...a: any[]) => (setChatMode as any)(...a));
   const openCanvas       = useCallback(() => setIsCanvasActive(true), []);
@@ -938,7 +977,7 @@ export default function App() {
   const openChatFromPage = (chatId: string) => {
     // kartu Perpustakaan / hasil cari yang obrolan aslinya sudah dihapus: jangan buka chat kosong
     if (!chatSessions.some(s => s.id === chatId)) {
-      showToast(themeProfile.lang === 'en' ? 'The original chat was deleted' : 'Obrolan aslinya sudah dihapus');
+      showToast(themeProfile.lang && themeProfile.lang !== 'id' ? agentT(themeProfile.lang, 'The original chat was deleted') : 'Obrolan aslinya sudah dihapus');
       return;
     }
     setActiveChatId(chatId); setView('chat'); setIsSidebarOpen(false); setIsCanvasActive(false);
@@ -1116,7 +1155,7 @@ export default function App() {
       {!isDesktop && !hideHeaderViews.includes(id) && (
         <Header view={id as any} onMenuClick={() => setIsSidebarOpen(true)} onBackClick={handleBackClick} onNewChatClick={handleNewChat} onToggleGhostMode={handleToggleGhostMode} isCanvasActive={isCanvasActive} onZoomClick={() => setIsZoomOpen(true)} isEmptyChat={isEmptyChat} isTemporary={isTemporary} activeChatTitle={chatTitle} />
       )}
-      <div className="flex-1 min-h-0 flex flex-col overflow-hidden">{node}</div>
+      <div className="flex-1 min-h-0 flex flex-col overflow-hidden"><Suspense fallback={null}>{node}</Suspense></div>
     </PageLayer>
   );
 
@@ -1130,6 +1169,8 @@ export default function App() {
       <SubscriptionModal isOpen={isSubscriptionOpen} onClose={() => setIsSubscriptionOpen(false)} />
       {/* 🤖 Kartu izin aksi agent (chat pribadi + grup): melayang di atas kolom ketik, menggantikan popup bawaan browser */}
       <AgentActionHost floating />
+      {/* Kartu penilaian chat grup: sekali (terpisah dari kartu chat pribadi), setelah user sering memakai grup */}
+      {user && <RatingCard kind="group" count={myGroupMsgCount} blocked={view !== 'group-chat' || isZoomOpen} />}
       {/* ── Kartu pil promo: HANYA tampil di versi desktop, dan hanya saat chat masih kosong
           (awal buka). Di HP / mode mobile tidak ditampilkan. Klik → buka halaman langganan ── */}
       {isDesktop && view === 'chat' && !isSubscriptionOpen && isEmptyChat && (
@@ -1137,9 +1178,9 @@ export default function App() {
       )}
       {user && <IncomingCallBanner />}
       {isDesktop ? (
-        <DesktopSidebar collapsed={collapsed} onToggle={() => setCollapsed(c => !c)} view={view} chatSessions={chatSessions} activeChatId={activeChatId} onSelectChat={(id: string) => { setActiveChatId(id); setView('chat'); setIsCanvasActive(false); }} onViewProfile={() => setView('profile')} onViewGroup={() => setView('group-list')} onViewSaved={() => setView('saved')} onViewProject={() => setView('project')} onViewSearch={() => setView('search')} onViewTasks={() => setView('tasks')} onNewChat={handleNewChat} onRenameChat={renameChatSession} onPinChat={pinChatSession} onDeleteChat={deleteChatFully} onMoveToProject={sbMoveToProject} projects={projects} />
+        <DesktopSidebar loading={!chatsReady} collapsed={collapsed} onToggle={() => setCollapsed(c => !c)} view={view} chatSessions={chatSessions} activeChatId={activeChatId} onSelectChat={(id: string) => { setActiveChatId(id); setView('chat'); setIsCanvasActive(false); }} onViewProfile={() => setView('profile')} onViewGroup={() => setView('group-list')} onViewSaved={() => setView('saved')} onViewProject={() => setView('project')} onViewSearch={() => setView('search')} onViewTasks={() => setView('tasks')} onNewChat={handleNewChat} onRenameChat={renameChatSession} onPinChat={pinChatSession} onDeleteChat={deleteChatFully} onMoveToProject={sbMoveToProject} projects={projects} />
       ) : (
-      <Sidebar isOpen={isSidebarOpen} progress={swipe.progress} onClose={sbClose} chatSessions={chatSessions} activeChatId={activeChatId} onSelectChat={sbSelectChat} onViewProfile={sbViewProfile} onViewGroup={sbViewGroup} onViewSaved={sbViewSaved} onViewProject={sbViewProject} onViewSearch={sbViewSearch} onNewChat={sbNewChat} onViewTasks={sbViewTasks} onRenameChat={sbRenameChat} onPinChat={sbPinChat} onDeleteChat={sbDeleteChat} onMoveToProject={sbMoveToProject} onArchiveChat={sbArchiveChat} onMarkChatRead={sbMarkChatRead} projects={projects} groupSessions={groupSessions} onSelectGroup={sbSelectGroup} />
+      <Sidebar loading={!chatsReady} isOpen={isSidebarOpen} progress={swipe.progress} onClose={sbClose} chatSessions={chatSessions} activeChatId={activeChatId} onSelectChat={sbSelectChat} onViewProfile={sbViewProfile} onViewGroup={sbViewGroup} onViewSaved={sbViewSaved} onViewProject={sbViewProject} onViewSearch={sbViewSearch} onNewChat={sbNewChat} onViewTasks={sbViewTasks} onRenameChat={sbRenameChat} onPinChat={sbPinChat} onDeleteChat={sbDeleteChat} onMoveToProject={sbMoveToProject} onArchiveChat={sbArchiveChat} onMarkChatRead={sbMarkChatRead} projects={projects} groupSessions={groupSessions} onSelectGroup={sbSelectGroup} />
       )}
       <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden', position: 'relative' }}>
         {/* Kartu "Panggilan berlangsung": di atas header halaman mana pun, mendorong isi ke bawah */}
@@ -1150,6 +1191,7 @@ export default function App() {
           <Header view={'chat' as any} onMenuClick={() => setIsSidebarOpen(true)} onBackClick={handleBackClick} onNewChatClick={handleNewChat} onToggleGhostMode={handleToggleGhostMode} isCanvasActive={isCanvasActive} onZoomClick={() => setIsZoomOpen(true)} isEmptyChat={isEmptyChat} isTemporary={isTemporary} activeChatTitle={chatTitle} />
         )}
         <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden', position: 'relative' }}>
+          {user && !isTemporary && <RatingCard isSending={isSending} chatSessions={chatSessions} blocked={view !== 'chat' || isSidebarOpen || isSubscriptionOpen || isZoomOpen || isCanvasActive || isEmptyChat} />}
           {isDesktop && !isEmptyChat && (
             <div className="absolute top-4 left-6 z-10 pointer-events-none">
               <span className="font-bold text-[var(--text)] opacity-50 tracking-tight text-[18px]">{chatTitle}</span>
