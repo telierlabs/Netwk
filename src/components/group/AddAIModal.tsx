@@ -7,6 +7,7 @@ import { GroupParticipant } from '../../types';
 import { usePageText, useT } from '../../lib/i18n';
 import { loadingText } from '../../lib/loadingText';
 import { modelHint } from '../../lib/modelHints';
+import { groupLibText, needPlanText } from '../../lib/groupLibText';
 import { CHAT_TEXT, CHAT_NS, fillChat } from '../../lib/chatText';
 import { useSubscription } from '../../hooks/useSubscription';
 import { lockedPlan } from '../../lib/runwareModels';
@@ -72,7 +73,7 @@ export const AddAIModal: React.FC<AddAIModalProps> = ({
 }) => {
   const tx = usePageText(CHAT_NS, CHAT_TEXT);
   const { lang } = useT();
-  const kindName: Record<string, string> = { image: loadingText(lang, 'tabImage'), video: loadingText(lang, 'tabVideo') };
+  const kindName: Record<string, string> = { chat: groupLibText(lang)[4], image: loadingText(lang, 'tabImage'), video: loadingText(lang, 'tabVideo') };
   const allowed = canManage ?? canRemove ?? true;
   const [tab, setTab] = useState<AIKind>('chat');
   const sub = useSubscription();
@@ -86,7 +87,7 @@ export const AddAIModal: React.FC<AddAIModalProps> = ({
     const need = lockedPlan(ai.model, myPlan);
     if (need) {
       // Indonesia hanya kalau mode-nya Indonesia; bahasa lain tampil Inggris
-      showToast(lang === 'id' ? `${ai.name} butuh paket ${need} ke atas.` : `${ai.name} needs the ${need} plan or higher.`);
+      showToast(needPlanText(lang, ai.name, String(need)));
       return;
     }
     const ok = await onAddParticipant({

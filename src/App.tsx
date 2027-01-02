@@ -1,4 +1,5 @@
 import React, { Suspense, useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo, startTransition } from 'react';
+import { BootSplash, PageSkeleton } from './components/BootSplash';
 import { agentT } from './lib/agentText';
 import { lazyPage, preloadPagesWhenIdle } from './lib/lazyPages';
 import { AnimatePresence, motion } from 'motion/react';
@@ -28,7 +29,7 @@ import { Header } from './components/layout/Header';
 import { IncomingCallBanner } from './components/chat/IncomingCallBanner';
 import { CallBar, useMyCall } from './components/chat/CallBar';
 import { OPEN_CALL_EVENT, requestOpenCall } from './lib/callBridge';
-import { SubscriptionModal } from './components/paywall/SubscriptionModal';
+import { SubscriptionModal, prefetchQuote } from './components/paywall/SubscriptionModal';
 // ── BARU: kartu pil promo langganan (desktop, pojok kanan bawah)
 import { PromoPill } from './components/paywall/PromoPill';
 import { ChatPage } from './pages/ChatPage';
@@ -202,7 +203,7 @@ const PageLayer: React.FC<{ open: boolean; z: number; keepAlive?: boolean; idleW
   }, [open, idleWhenClosed, keepAlive]);
 
   if (!open && !retain && !keepAlive) return null;
-  return <div ref={ref} className="cy-layer" style={{ zIndex: zRef.current }}>{ready ? children : null}</div>;
+  return <div ref={ref} className="cy-layer" style={{ zIndex: zRef.current }}>{ready ? children : <PageSkeleton />}</div>;
 };
 
 // ── PALET: satu sumber di src/lib/themePalettes.ts (dipakai juga oleh useProfile & AppearancePage) ──
@@ -466,6 +467,8 @@ const MemoTelierNewsPage = React.memo(TelierNewsPage);
 
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
+  // Ambil harga langganan diam-diam setelah login, supaya halaman langganan langsung tampil benar
+  useEffect(() => { if (!user) return; const t = setTimeout(prefetchQuote, 1500); return () => clearTimeout(t); }, [user]);
   const [isAuthLoading, setIsAuthLoading] = useState(true);
   const [isRouting, setIsRouting] = useState(true);
   // ← BARU: true selama proses login Google berjalan (popup kebuka sampai user masuk)
@@ -1065,6 +1068,7 @@ export default function App() {
   // useMemo: objek ini cuma dibikin ulang kalau datanya beneran berubah —
   // buka sidebar / pindah halaman / toast TIDAK mengubahnya, jadi ChatPage nggak re-render.
   const chatProps = useMemo(() => ({
+    chatKey: activeChatId,
     messages, isSending, isSearching, webCount, postCount, searchSources, searchStage, searchQueries, searchTopic, searchStartedAt, searchNotes, loadingVariant, activityStatus,
     inputText, setInputText, onSend: stableSend, attachedImage, setAttachedImage,
     onTogglePin: stableTogglePin, pinnedMessages,
@@ -1072,7 +1076,7 @@ export default function App() {
     onRetry: stableRetry, mode: chatMode, onModeChange: stableModeChange,
     isCanvasActive, onOpenCanvas: openCanvas, onCloseCanvas: closeCanvas,
     onUpgradeClick: openSubscription, isTemporary,
-  }), [messages, isSending, isSearching, webCount, postCount, searchSources, searchStage, searchQueries, searchTopic, searchStartedAt, searchNotes, loadingVariant, activityStatus, inputText, attachedImage, pinnedMessages, chatMode, isCanvasActive, isTemporary, stableSend, stableTogglePin, stableSaveItem, stableRetry, stableModeChange, openCanvas, closeCanvas, openSubscription]);
+  }), [activeChatId, messages, isSending, isSearching, webCount, postCount, searchSources, searchStage, searchQueries, searchTopic, searchStartedAt, searchNotes, loadingVariant, activityStatus, inputText, attachedImage, pinnedMessages, chatMode, isCanvasActive, isTemporary, stableSend, stableTogglePin, stableSaveItem, stableRetry, stableModeChange, openCanvas, closeCanvas, openSubscription]);
 
   // ── FIX BERAT PROFIL: props halaman Profil dibuat SEKALI (useMemo) + ProfilePage sudah memo,
   // jadi Profil yang hidup di belakang chat tidak dirender ulang tiap App berubah (mis. tiap huruf yang diketik).
@@ -1113,7 +1117,7 @@ export default function App() {
   // ── FIX KEDIP PUTIH: dulu hardcode '#ffffff' → bikin flash putih tiap buka web di dark mode.
   // Sekarang ikut warna tema (var(--bg) sudah terpasang oleh useLayoutEffect di atas).
   if (isAuthLoading) {
-    return <div style={{ height: '100dvh', width: '100vw', backgroundColor: 'var(--bg)' }} />;
+    return <BootSplash />;
   }
 
   // Ada undangan tertunda → tampilkan halaman undangan (belum login pun bisa)
@@ -1122,13 +1126,13 @@ export default function App() {
   }
 
   if (user && isRouting) {
-    return <div style={{ height: '100dvh', width: '100vw', backgroundColor: 'var(--bg)' }} />;
+    return <BootSplash />;
   }
 
   // ← BARU: lagi proses login & user belum masuk → tahan layar kosong ber-warna tema,
   // supaya landing page nggak kedip sebentar sebelum antarmuka chat muncul.
   if (!user && isSigningIn) {
-    return <div style={{ height: '100dvh', width: '100vw', backgroundColor: 'var(--bg)' }} />;
+    return <BootSplash />;
   }
 
   // 👇 Langsung render LoginPage kalau user belom login
@@ -1155,7 +1159,7 @@ export default function App() {
       {!isDesktop && !hideHeaderViews.includes(id) && (
         <Header view={id as any} onMenuClick={() => setIsSidebarOpen(true)} onBackClick={handleBackClick} onNewChatClick={handleNewChat} onToggleGhostMode={handleToggleGhostMode} isCanvasActive={isCanvasActive} onZoomClick={() => setIsZoomOpen(true)} isEmptyChat={isEmptyChat} isTemporary={isTemporary} activeChatTitle={chatTitle} />
       )}
-      <div className="flex-1 min-h-0 flex flex-col overflow-hidden"><Suspense fallback={null}>{node}</Suspense></div>
+      <div className="flex-1 min-h-0 flex flex-col overflow-hidden"><Suspense fallback={<PageSkeleton />}>{node}</Suspense></div>
     </PageLayer>
   );
 

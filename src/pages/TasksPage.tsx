@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ListSkeleton } from '../components/BootSplash';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   ArrowLeft, Plus, X, Bell, Clock, CalendarCheck, ClipboardCheck, Newspaper, Sun,
@@ -514,7 +515,7 @@ export const TasksPage: React.FC<TasksPageProps> = ({ onClose }) => {
 
       {/* Isi */}
       <div ref={scrollRef} className="flex-1 overflow-y-auto pb-10" style={{ scrollbarWidth: 'none' }}>
-        {loading ? null : showHero ? (
+        {loading ? <ListSkeleton /> : showHero ? (
           <>
             <Hero onCreate={() => openCreate()} tx={tx} />
             <Templates onPick={openCreate} tx={tx} lang={lang} />

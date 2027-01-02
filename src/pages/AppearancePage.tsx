@@ -3,6 +3,7 @@ import { ArrowLeft, Check, Heart, Moon, Sun, Settings } from 'lucide-react';
 import { FONTS } from '../constants';
 import { cn } from '../lib/utils';
 import { useProfile } from '../hooks/useProfile';
+import { previewText } from '../lib/groupLibText';
 // Palet warna satu sumber (sama dengan App.tsx & useProfile.ts). Dulu halaman ini punya salinan palet sendiri.
 import { paintTheme } from '../lib/themePalettes';
 import { usePageText } from '../lib/i18n';
@@ -21,6 +22,7 @@ const applyRootSize = (px: number) => {
 
 const AppearancePageImpl = ({ onBack, showToast, setTheme }: any) => {
   const { profile, updateProfile } = useProfile();
+  const pvLang = String((profile as any).lang || 'id');
   const tx = usePageText('appearance', TEXT);
 
   // Langsung mulai dari ukuran tersimpan (bukan 16 lalu loncat ke ukuran asli) → tidak ada dua kali hitung ulang layout saat halaman dibuka.
@@ -175,8 +177,8 @@ const AppearancePageImpl = ({ onBack, showToast, setTheme }: any) => {
           </div>
 
           <div className="flex flex-col gap-4">
-            <div className="self-end bg-[var(--cd)] text-[var(--text)] px-4 py-3 rounded-[20px] rounded-tr-sm shadow-sm border border-[var(--bd)]" style={{ fontSize: `${localTextSize}px` }}>What is the truth of the universe?</div>
-            <div className="text-[var(--text)] leading-relaxed px-2 opacity-90" style={{ fontSize: `${localTextSize}px` }}>The universe is a vast system of laws and mysteries.</div>
+            <div className="self-end bg-[var(--cd)] text-[var(--text)] px-4 py-3 rounded-[20px] rounded-tr-sm shadow-sm border border-[var(--bd)]" style={{ fontSize: `${localTextSize}px` }}>{previewText(pvLang)[0]}</div>
+            <div className="text-[var(--text)] leading-relaxed px-2 opacity-90" style={{ fontSize: `${localTextSize}px` }}>{previewText(pvLang)[1]}</div>
             <button onClick={() => setLocalTextSize(16)} className="mt-6 font-bold text-[14px] text-[var(--text)] hover:opacity-70 w-full text-center py-2 transition-opacity">{tx.reset}</button>
           </div>
         </div>

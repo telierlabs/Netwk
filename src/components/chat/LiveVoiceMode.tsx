@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useRef } from 'react';
+import { voiceDesc } from '../../lib/voiceText';
 import { agentT } from '../../lib/agentText';
 import { speechLang } from '../../lib/speechLang';
 import { getLanguage } from '../../lib/languages';
@@ -1510,7 +1511,7 @@ Jawab dalam bahasa ${langName}.`;
                           >
                             <div className="flex-1 min-w-0">
                               <div className="text-[17px] font-semibold leading-tight">{v.id}</div>
-                              <div className="text-[14px] text-[var(--mu)] mt-0.5">{uiLang === 'en' ? `${v.en}.` : v.idn}</div>
+                              <div className="text-[14px] text-[var(--mu)] mt-0.5">{voiceDesc(profile.lang, v)}</div>
                             </div>
                             {voiceSel === v.id && <Check size={22} strokeWidth={2.5} className="flex-shrink-0" />}
                           </button>

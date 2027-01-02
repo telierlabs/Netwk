@@ -109,7 +109,6 @@ export interface GroupSession {
   aiPolicy?: AiPolicy; // kosong = 'admin'
   creditMode?: 'all' | 'selected'; // mode Admin: siapa yang memakai kredit pembuat ('all' = semua anggota)
   creditUsers?: string[];          // dipakai kalau creditMode = 'selected'
-  infoPolicy?: 'admin' | 'members'; // siapa yang boleh ubah foto/sampul/nama/bio grup; kosong = 'members'
   admins?: string[];   // admin tambahan (pembuat selalu admin); ala WhatsApp
 }
 

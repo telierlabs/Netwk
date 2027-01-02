@@ -3,6 +3,8 @@ import { X, ChevronRight } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { useProfile } from '../hooks/useProfile';
 import { AILogo } from '../components/chat/AILogo';
+import { modelsPageText } from '../lib/modelsPageText';
+import { modelHint } from '../lib/modelHints';
 import { RUNWARE_MODELS, type RunwareKind, type RunwareModel } from '../lib/runwareModels';
 
 interface ModelsPageProps {
@@ -217,7 +219,7 @@ const ModelRow = memo(({ m, pos, onSelect }: { m: RunwareModel; pos: 'only' | 'f
   </button>
 ));
 
-const ModelList = memo(({ lang, intro, onSelect }: { lang: Lang; intro: string; onSelect: (m: RunwareModel) => void }) => {
+const ModelList = memo(({ titles, intro, onSelect }: { titles: string[]; intro: string; onSelect: (m: RunwareModel) => void }) => {
   const all = RUNWARE_MODELS as readonly RunwareModel[];
   return (
     <div className="max-w-2xl mx-auto pt-1 pb-10">
@@ -227,7 +229,7 @@ const ModelList = memo(({ lang, intro, onSelect }: { lang: Lang; intro: string; 
         if (!list.length) return null;
         return (
           <div key={sec.kind}>
-            <div className="px-6 mt-6 mb-2 text-[16px] font-medium text-[var(--mu)]">{sec.title[lang]}</div>
+            <div className="px-6 mt-6 mb-2 text-[16px] font-medium text-[var(--mu)]">{titles[SECTIONS.findIndex(x => x.kind === sec.kind)]}</div>
             <div className="mx-3 flex flex-col gap-[2px]">
               {list.map((m, i) => (
                 <ModelRow key={m.id} m={m} onSelect={onSelect}
@@ -246,26 +248,31 @@ export const ModelsPage: React.FC<ModelsPageProps> = ({ onBack }) => {
   // Indonesia hanya kalau mode-nya Indonesia; bahasa lain tampil Inggris
   const lang: Lang = (profile.lang || 'id') === 'id' ? 'id' : 'en';
   const tx = TEXT[lang];
+  const uiLang = String(profile.lang || 'id');
+  const ui = modelsPageText(uiLang);
+  const fullLoc = uiLang === 'id' || uiLang === 'en' || uiLang.startsWith('en-'); // deskripsi panjang + kemampuan hanya ada di id/en
   // selected tetap disimpan saat popup menutup, supaya isinya tidak hilang di tengah animasi turun
   const [selected, setSelected] = useState<RunwareModel | null>(null);
   const [open, setOpen] = useState(false);
   const onSelect = useCallback((m: RunwareModel) => { setSelected(m); setOpen(true); }, []);
   const close = useCallback(() => setOpen(false), []);
   const info = selected ? INFO[selected.id] : undefined;
-  const caps = selected ? (info?.caps || FALLBACK_CAPS[selected.kind])[lang] : [];
+  const caps = selected && fullLoc ? (info?.caps || FALLBACK_CAPS[selected.kind])[lang] : [];
+  const kindLabel = selected ? ui[9 + ['chat', 'image', 'video', 'voice'].indexOf(selected.kind)] : '';
+  const descText = selected ? (fullLoc ? (info ? info.desc[lang] : '') : (modelHint(selected.name, uiLang) || (info ? info.desc.en : ''))) : '';
 
   return (
     <div className="flex-1 min-h-0 flex flex-col bg-[var(--bg)] relative z-50 overflow-hidden">
       <style>{SHEET_CSS}</style>
       <header className="flex items-center gap-4 px-4 pb-3 flex-shrink-0" style={{ paddingTop: 'max(16px, env(safe-area-inset-top, 0px))' }}>
-        <button onClick={onBack} aria-label={tx.close} className="w-11 h-11 -ml-1 rounded-full flex items-center justify-center text-[var(--text)] active:bg-[var(--ib)] transition-colors">
+        <button onClick={onBack} aria-label={ui[4]} className="w-11 h-11 -ml-1 rounded-full flex items-center justify-center text-[var(--text)] active:bg-[var(--ib)] transition-colors">
           <X size={26} strokeWidth={2} />
         </button>
-        <h1 className="text-[22px] font-semibold tracking-tight text-[var(--text)]">{tx.title}</h1>
+        <h1 className="text-[22px] font-semibold tracking-tight text-[var(--text)]">{ui[0]}</h1>
       </header>
 
       <div className="flex-1 min-h-0 overflow-y-auto" style={{ scrollbarWidth: 'none', overscrollBehavior: 'contain' }}>
-        <ModelList lang={lang} intro={tx.intro} onSelect={onSelect} />
+        <ModelList titles={[ui[5], ui[6], ui[7], ui[8]]} intro={ui[1]} onSelect={onSelect} />
       </div>
 
       {/* Popup deskripsi model: selalu terpasang, digerakkan lewat transform */}
@@ -278,12 +285,12 @@ export const ModelsPage: React.FC<ModelsPageProps> = ({ onBack }) => {
               <AILogo name={selected.name} size={56} />
               <div className="min-w-0">
                 <div className="text-[22px] font-semibold tracking-tight text-[var(--text)]">{selected.name}</div>
-                <div className="text-[15px] text-[var(--mu)]">{KIND_LABEL[selected.kind][lang]}</div>
+                <div className="text-[15px] text-[var(--mu)]">{kindLabel}</div>
               </div>
             </div>
-            <div className="mt-5 text-[13px] font-semibold uppercase tracking-wider text-[var(--mu)]">{tx.about}</div>
-            <p className="mt-2 text-[16px] leading-relaxed text-[var(--text)]">{info ? info.desc[lang] : ''}</p>
-            <div className="mt-5 text-[13px] font-semibold uppercase tracking-wider text-[var(--mu)]">{tx.caps}</div>
+            <div className="mt-5 text-[13px] font-semibold uppercase tracking-wider text-[var(--mu)]">{ui[2]}</div>
+            <p className="mt-2 text-[16px] leading-relaxed text-[var(--text)]">{descText}</p>
+            <div className="mt-5 text-[13px] font-semibold uppercase tracking-wider text-[var(--mu)]">{caps.length > 0 ? ui[3] : ''}</div>
             <div className="mt-2 flex flex-wrap gap-2">
               {caps.map(c => (
                 <span key={c} className="px-3.5 py-1.5 rounded-full bg-[var(--sf)] text-[14px] font-medium text-[var(--text)]">{c}</span>
@@ -292,7 +299,7 @@ export const ModelsPage: React.FC<ModelsPageProps> = ({ onBack }) => {
           </>
         )}
         <button onClick={close} className="mt-7 w-full py-3.5 rounded-full bg-[var(--text)] text-[var(--bg)] text-[16px] font-bold active:scale-[0.985] transition-transform">
-          {tx.done}
+          {ui[4]}
         </button>
       </div>
     </div>

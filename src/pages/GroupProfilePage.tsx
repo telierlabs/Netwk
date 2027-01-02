@@ -8,6 +8,7 @@ import { doc, updateDoc, arrayRemove, arrayUnion } from 'firebase/firestore';
 import { isGroupAdmin } from '../lib/groupAdmin';
 import { groupAdminText, fmtN } from '../lib/groupAdminText';
 import { groupInfoText } from '../lib/groupInfoText';
+import { groupLibText } from '../lib/groupLibText';
 import { useProfile } from '../hooks/useProfile';
 import { GroupAiSheet, aiSummary } from '../components/group/GroupAiSheet';
 import type { AiSheetValue } from '../components/group/GroupAiSheet';
@@ -291,19 +292,9 @@ export const GroupProfilePage: React.FC<GroupProfilePageProps> = ({
   };
   const aiPolicy: AiPolicy = activeGroup.aiPolicy === 'members' ? 'members' : 'admin';
 
-  // Siapa yang boleh mengubah info grup (foto, sampul, nama, deskripsi). Default: semua anggota.
+  // Info grup (foto, sampul, nama, deskripsi): hanya admin yang boleh mengubah
+  const canEditInfo = isAdmin;
   const gi = groupInfoText(lang);
-  const infoPolicy: 'admin' | 'members' = activeGroup.infoPolicy === 'admin' ? 'admin' : 'members';
-  const canEditInfo = isAdmin || infoPolicy === 'members';
-  const [infoSheet, setInfoSheet] = useState(false);
-  const saveInfoPolicy = async (v: 'admin' | 'members') => {
-    setInfoSheet(false);
-    if (!isAdmin || v === infoPolicy) return;
-    try {
-      await updateDoc(doc(db, 'groups', activeGroup.id), { infoPolicy: v });
-      showToast(gi[6]);
-    } catch (e) { console.error(e); showToast(gi[7]); }
-  };
 
   // Kelola AI: popup. Disimpan ke dokumen grup (aiPolicy + siapa yang memakai kredit pembuat)
   const [aiSheet, setAiSheet] = useState(false);
@@ -398,8 +389,8 @@ export const GroupProfilePage: React.FC<GroupProfilePageProps> = ({
 
   const libTabs: { id: LibTab; label: string; count: number }[] = [
     { id: 'media', label: 'Media', count: library.media.length },
-    { id: 'links', label: L('Tautan', 'Links'), count: library.links.length },
-    { id: 'docs', label: L('Dok', 'Docs'), count: library.docs.length },
+    { id: 'links', label: groupLibText(lang)[0], count: library.links.length },
+    { id: 'docs', label: groupLibText(lang)[1], count: library.docs.length },
   ];
 
   return (
@@ -521,17 +512,6 @@ export const GroupProfilePage: React.FC<GroupProfilePageProps> = ({
             </span>
             <ChevronRight size={20} className="text-[var(--text)]/35 shrink-0" />
           </button>
-          <button
-            type="button"
-            onClick={() => setInfoSheet(true)}
-            className="mt-3 w-full flex items-center gap-3 rounded-2xl bg-[var(--sf)] border border-[var(--bd)]/30 px-4 py-3.5 text-left active:scale-[0.99] transition-transform [-webkit-tap-highlight-color:transparent]"
-          >
-            <span className="flex-1 min-w-0">
-              <span className="block text-[15px] font-semibold text-[var(--text)]">{gi[0]}</span>
-              <span className="block mt-0.5 text-[13px] text-[var(--text)]/50 truncate">{infoPolicy === 'admin' ? gi[1] : gi[2]}</span>
-            </span>
-            <ChevronRight size={20} className="text-[var(--text)]/35 shrink-0" />
-          </button>
         </div>
 
         {/* Daftar anggota */}
@@ -580,7 +560,7 @@ export const GroupProfilePage: React.FC<GroupProfilePageProps> = ({
                       <div className="flex-1 min-w-0">
                         <h4 className="text-[15px] font-bold text-[var(--text)] truncate">{ai.name}</h4>
                         <p className="text-[13px] text-[var(--text)]/50 mt-0.5 truncate font-medium">{model}</p>
-                        {modelHint(model, isId ? 'id' : 'en') && <p className="text-[12px] text-[var(--text)]/40 mt-0.5 leading-snug">{modelHint(model, isId ? 'id' : 'en')}</p>}
+                        {modelHint(model, lang) && <p className="text-[12px] text-[var(--text)]/40 mt-0.5 leading-snug">{modelHint(model, lang)}</p>}
                       </div>
                     </div>
                   );
@@ -676,7 +656,7 @@ export const GroupProfilePage: React.FC<GroupProfilePageProps> = ({
                     ))}
                   </div>
                 ) : (
-                  <div className="text-center py-20 text-[var(--text)]/40 text-[14px] font-medium">{L('Belum ada tautan', 'No links yet')}</div>
+                  <div className="text-center py-20 text-[var(--text)]/40 text-[14px] font-medium">{groupLibText(lang)[2]}</div>
                 )
               )}
 
@@ -698,7 +678,7 @@ export const GroupProfilePage: React.FC<GroupProfilePageProps> = ({
                     ))}
                   </div>
                 ) : (
-                  <div className="text-center py-20 text-[var(--text)]/40 text-[14px] font-medium">{L('Belum ada dokumen', 'No documents yet')}</div>
+                  <div className="text-center py-20 text-[var(--text)]/40 text-[14px] font-medium">{groupLibText(lang)[3]}</div>
                 )
               )}
             </div>
@@ -826,33 +806,6 @@ export const GroupProfilePage: React.FC<GroupProfilePageProps> = ({
         members={users.filter(u => u.id !== activeGroup.createdBy).map(u => { const p = getProfile(u.id); return { id: u.id, name: p?.name?.trim() || u.name, avatar: p && p.avatar !== undefined ? p.avatar : u.avatar }; })}
         onSave={saveAiSheet}
       />
-
-      <AnimatePresence>
-        {infoSheet && (
-          <>
-            <motion.div key="is-bg" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setInfoSheet(false)} className="fixed inset-0 bg-black/60 z-[300]" />
-            <motion.div key="is" initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }} transition={{ type: 'spring', bounce: 0, duration: 0.32 }} className="fixed bottom-0 left-0 right-0 z-[301] bg-[var(--bg)] rounded-t-[26px] border-t border-[var(--bd)]/20 px-5 pt-3" style={{ paddingBottom: 'max(20px, env(safe-area-inset-bottom))' }}>
-              <div className="w-12 h-1.5 bg-[var(--bd)]/30 rounded-full mx-auto mb-4" />
-              <h3 className="text-[18px] font-bold text-[var(--text)] mb-3">{gi[0]}</h3>
-              <div className="flex flex-col gap-2.5">
-                {(['admin', 'members'] as const).map(id => (
-                  <button key={id} type="button" disabled={!isAdmin} onClick={() => void saveInfoPolicy(id)}
-                    className={cn('w-full text-left rounded-2xl border p-4 flex items-start gap-3.5 transition-colors [-webkit-tap-highlight-color:transparent]', infoPolicy === id ? 'border-[var(--text)] bg-[var(--sf)]' : 'border-[var(--bd)]/40')}>
-                    <span className={cn('mt-0.5 w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0', infoPolicy === id ? 'border-[var(--text)]' : 'border-[var(--text)]/25')}>
-                      {infoPolicy === id && <span className="w-2.5 h-2.5 rounded-full bg-[var(--text)]" />}
-                    </span>
-                    <span className="min-w-0">
-                      <span className="block text-[15px] font-semibold text-[var(--text)]">{id === 'admin' ? gi[1] : gi[2]}</span>
-                      <span className="block mt-1 text-[13px] leading-relaxed text-[var(--text)]/55">{id === 'admin' ? gi[3] : gi[4]}</span>
-                    </span>
-                  </button>
-                ))}
-                <button onClick={() => setInfoSheet(false)} className="w-full mt-1 py-3.5 text-[var(--text)]/60 font-bold rounded-2xl text-[15px]">{gi[8]}</button>
-              </div>
-            </motion.div>
-          </>
-        )}
-      </AnimatePresence>
 
       <AnimatePresence>
         {memberSheet && (() => {

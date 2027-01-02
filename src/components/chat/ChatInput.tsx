@@ -13,6 +13,7 @@ import { PastedCard } from './components/ui/PastedCard';
 import { usePageText, useT } from '../../lib/i18n';
 import { loadingText } from '../../lib/loadingText';
 import { modelHint } from '../../lib/modelHints';
+import { groupLibText } from '../../lib/groupLibText';
 import { CHAT_TEXT, CHAT_NS, fillChat } from '../../lib/chatText';
 // ── BARU: status langganan + bahasa profil (buat teks "Paket Plus · sisa 6 hari")
 import { useSubscription } from '../../hooks/useSubscription';
@@ -334,7 +335,7 @@ const AttachPopup: React.FC<{
 }> = ({ mode, onModeSelect, model, onModelSelect, onClose, isFull, onFileChange, onUpgradeClick, onOpenCamera, below, maxH, sub, en }) => {
   const tx = usePageText(CHAT_NS, CHAT_TEXT);
   const { lang } = useT();
-  const tabName: Record<string, string> = { Gambar: loadingText(lang, 'tabImage'), Video: loadingText(lang, 'tabVideo') };
+  const tabName: Record<string, string> = { Chat: groupLibText(lang)[4], Gambar: loadingText(lang, 'tabImage'), Video: loadingText(lang, 'tabVideo') };
   const [panel, setPanel] = useState<'main' | 'model'>('main');
   // tab yang terbuka = kategori model yang sedang dipakai
   const [tab, setTab] = useState(() => MODEL_GROUPS.find(g => g.items.some(i => i.id === model))?.title || 'Chat');

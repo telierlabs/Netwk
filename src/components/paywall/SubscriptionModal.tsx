@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { extraLabel, firstNoteText } from '../../lib/paywallExtra';
 import {
   X,
   Zap,
@@ -166,12 +167,22 @@ async function fetchQuote(): Promise<Quote | null> {
   }
 }
 
+// Harga diambil lebih awal (saat user sudah login) dan disimpan, jadi waktu halaman langganan dibuka harganya
+// langsung benar, tidak berubah sesaat setelah muncul. Disegarkan diam-diam tiap dibuka kalau sudah lewat 2 menit.
+let quoteCache: { q: Quote; at: number } | null = null;
+export function prefetchQuote(): void {
+  if (quoteCache && Date.now() - quoteCache.at < 120_000) return;
+  fetchQuote().then((r) => { if (r) quoteCache = { q: r, at: Date.now() }; });
+}
+
 function useQuote(isOpen: boolean): Quote | null {
-  const [q, setQ] = useState<Quote | null>(null);
+  const [q, setQ] = useState<Quote | null>(quoteCache ? quoteCache.q : null);
   useEffect(() => {
     if (!isOpen) return;
     let on = true;
-    fetchQuote().then((r) => { if (on) setQ(r); });
+    if (quoteCache) setQ(quoteCache.q);
+    if (quoteCache && Date.now() - quoteCache.at < 120_000) return () => { on = false; };
+    fetchQuote().then((r) => { if (r) quoteCache = { q: r, at: Date.now() }; if (on) setQ(r); });
     return () => { on = false; };
   }, [isOpen]);
   return q;
@@ -186,11 +197,9 @@ function priceOf(t: TierLite, period: Period, q: Quote | null): number {
   return isFirstMonth(period, q) ? (p?.monthlyFirst ?? t.monthly) : normalMonthly(t, q);
 }
 // Teks kecil di bawah harga saat diskon bulan pertama aktif
-function firstNote(t: TierLite, q: Quote | null, english: boolean): string {
+function firstNote(t: TierLite, q: Quote | null, lang: string | undefined): string {
   const pct = Math.round((q?.discount ?? 0.21) * 100);
-  return english
-    ? `${pct}% off your first month, then ${rp(normalMonthly(t, q))}/month`
-    : `Diskon ${pct}% bulan pertama, lalu ${rp(normalMonthly(t, q))}/bulan`;
+  return firstNoteText(lang, pct, rp(normalMonthly(t, q)));
 }
 
 // ── BARU: satu fungsi checkout dipakai desktop & HP.
@@ -215,12 +224,11 @@ async function createCheckout(planId: TierId, period: Period): Promise<{ redirec
 const DesktopSubscriptionModal: React.FC<SubscriptionModalProps> = ({ isOpen, onClose }) => {
   const tx = usePageText(SUB_NS, SUB_TEXT);
   const { lang } = useT();
-  const label = (k: SubKey | ExtraKey) => (isExtra(k) ? (lang && lang !== 'id' ? EXTRA[k].en : EXTRA[k].id) : tx[k]);
+  const label = (k: SubKey | ExtraKey) => (isExtra(k) ? extraLabel(lang, k) : tx[k]);
   const [period, setPeriod] = useState<Period>('weekly');
   const [nav, setNav] = useState({ active: 0, canPrev: false, canNext: false, scrollable: false });
   const [loadingTier, setLoadingTier] = useState<string | null>(null);
   const quote = useQuote(isOpen);
-  const english = !!lang && lang !== 'id';
 
   const scrollerRef = useRef<HTMLDivElement>(null);
   const drag = useRef({ down: false, moved: false, startX: 0, startLeft: 0, dx: 0, id: 0 });
@@ -455,7 +463,7 @@ const DesktopSubscriptionModal: React.FC<SubscriptionModalProps> = ({ isOpen, on
                       <span className="text-[13px] text-[var(--mu)]">/{periodLabel}</span>
                     </div>
                     <p className="mt-2 mb-4 text-[12.5px] text-[var(--mu)]">
-                      {isFirstMonth(period, quote) ? firstNote(t, quote, english) : period === 'weekly' ? tx.flex : tx.save}
+                      {isFirstMonth(period, quote) ? firstNote(t, quote, lang) : period === 'weekly' ? tx.flex : tx.save}
                     </p>
 
                     <button
@@ -540,9 +548,8 @@ const MobileSubscriptionModal: React.FC<SubscriptionModalProps> = ({ isOpen, onC
   const [isLoading, setIsLoading] = useState(false);
   const tx = usePageText(SUB_NS, SUB_TEXT);
   const { lang } = useT();
-  const label = (k: SubKey | ExtraKey) => (isExtra(k) ? (lang && lang !== 'id' ? EXTRA[k].en : EXTRA[k].id) : tx[k]);
+  const label = (k: SubKey | ExtraKey) => (isExtra(k) ? extraLabel(lang, k) : tx[k]);
   const quote = useQuote(isOpen);
-  const english = !!lang && lang !== 'id';
 
   if (!isOpen) return null;
 
@@ -683,7 +690,7 @@ const MobileSubscriptionModal: React.FC<SubscriptionModalProps> = ({ isOpen, onC
                 </span>
               </div>
               <div className="text-[12px] text-[var(--mu)] mt-0.5">
-                {isFirstMonth(p, quote) ? firstNote(tier, quote, english) : p === 'weekly' ? tx.flex : tx.save}
+                {isFirstMonth(p, quote) ? firstNote(tier, quote, lang) : p === 'weekly' ? tx.flex : tx.save}
               </div>
             </button>
           ))}
@@ -691,7 +698,7 @@ const MobileSubscriptionModal: React.FC<SubscriptionModalProps> = ({ isOpen, onC
 
         <p className="text-center text-[12.5px] text-[var(--mu)] mt-2 flex-none">
           {isFirstMonth(period, quote)
-            ? firstNote(tier, quote, english)
+            ? firstNote(tier, quote, lang)
             : tx.renew.split('{p}').join(rp(price)).split('{u}').join(periodLabel)}
         </p>
 

@@ -649,7 +649,6 @@ export const GroupListPage: React.FC<GroupListPageProps> = ({
             <div className="flex-1 overflow-y-auto" style={{ scrollbarWidth: 'none' }}>
               {/* Sampul + foto utama */}
               <GroupHero
-                flat
                 cover={newCover}
                 avatar={newAvatar}
                 coverHeight={180}
@@ -680,7 +679,7 @@ export const GroupListPage: React.FC<GroupListPageProps> = ({
               />
 
               {/* Form: kartu bersih, sama gaya dengan profil grup */}
-              <div className="px-5 pt-5 pb-10 max-w-[420px] mx-auto flex flex-col gap-3.5">
+              <div className="px-5 pt-6 pb-10 flex flex-col gap-3">
                 <div className="rounded-2xl bg-[var(--sf)] border border-[var(--bd)]/30 px-4 pt-3 pb-2.5">
                   <label className="block text-[12px] font-medium text-[var(--text)]/50">{gl.fieldName}</label>
                   <input

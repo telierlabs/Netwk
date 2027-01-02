@@ -85,8 +85,26 @@ function trackKeyboardForLogo(): () => void {
     if (offTimer) clearTimeout(offTimer);
     offTimer = setTimeout(() => { if (!isChatField(document.activeElement)) off(); }, 60);
   };
+  // Layar menyusut/melebar seketika waktu keyboard muncul, jadi logo (yang dipusatkan di layar) ikut loncat.
+  // Di sini loncatannya "dibatalkan": logo mulai dari posisi lama lalu meluncur ke posisi baru lewat properti
+  // `translate` (GPU, terpisah dari animasi melayang & scale), jadi naik-turunnya mulus bersama pengecilan.
+  let prevH = window.innerHeight;
+  let glide: Animation | null = null;
+  const glideLogo = (h: number) => {
+    const dy = (h - prevH) / 2; // pergeseran posisi pusat logo akibat perubahan tinggi layar
+    prevH = h;
+    if (Math.abs(dy) < 20) return;
+    const logo = document.querySelector<HTMLElement>('[data-kb-logo]');
+    if (!logo || typeof logo.animate !== 'function') return;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    try {
+      glide?.cancel();
+      glide = logo.animate([{ translate: `0 ${-dy}px` }, { translate: '0 0' }], { duration: 300, easing: 'cubic-bezier(0.22, 0.8, 0.28, 1)' });
+    } catch { /* browser lama: tanpa animasi geser */ }
+  };
   const onResize = () => {
     const h = window.innerHeight;
+    glideLogo(h);
     if (h > baseH) baseH = h; // tinggi layar penuh = tanpa keyboard
     const kbShown = h < baseH - 120;
     if (!kbShown && root.hasAttribute('data-kb-open')) off();            // keyboard ditutup tanpa blur (tombol Back)

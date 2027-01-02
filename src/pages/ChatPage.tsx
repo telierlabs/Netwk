@@ -11,9 +11,11 @@ import { Message } from '../types';
 import { markSendOrigin, flyMessage } from '../lib/sendFly';
 import { usePageText, useT } from '../lib/i18n';
 import { continueText } from '../lib/continueText';
+import { ChatSkeleton } from '../components/chat/ChatSkeleton';
 import { APP_NS, APP_TEXT } from '../lib/appText';
 
 interface ChatPageProps {
+  chatKey?: string;            // id obrolan yang dibuka; berganti = tampilkan kerangka berkilau dulu
   messages: Message[];
   isSending: boolean;
   isSearching: boolean;
@@ -81,7 +83,7 @@ const EmptyState: React.FC<{ fromGhost?: boolean }> = ({ fromGhost = false }) =>
       [data-sidebar-open="true"] .cylen-float-logo { animation-play-state: paused !important; }
       /* Waktu keyboard naik, logo mengecil halus; waktu keyboard turun, kembali ke ukuran awal.
          Memakai properti scale (terpisah dari animasi melayang), jalan di GPU. */
-      .cylen-float-logo { transition: scale 0.28s cubic-bezier(0.22, 0.8, 0.28, 1); }
+      .cylen-float-logo { transition: scale 0.3s cubic-bezier(0.22, 0.8, 0.28, 1); }
       html[data-kb-open] .cylen-float-logo { scale: 0.74; }
       @media (prefers-reduced-motion: reduce) { .cylen-float-logo { transition: none; } }
     `}</style>
@@ -104,7 +106,7 @@ const EmptyState: React.FC<{ fromGhost?: boolean }> = ({ fromGhost = false }) =>
         maskSize: 'contain',
         maskRepeat: 'no-repeat',
         maskPosition: 'center',
-        willChange: 'transform, scale',
+        willChange: 'transform, scale, translate',
         animation: 'logo-float 3.5s ease-in-out infinite, logo-fade-in 0.6s cubic-bezier(0.16, 1, 0.3, 1) ' + (fromGhost ? '.45s' : '0s') + ' both',
       }}
     />
@@ -112,7 +114,7 @@ const EmptyState: React.FC<{ fromGhost?: boolean }> = ({ fromGhost = false }) =>
 );
 
 export const ChatPage: React.FC<ChatPageProps> = ({
-  messages, isSending, isSearching, webCount = 0,
+  chatKey, messages, isSending, isSearching, webCount = 0,
   searchSources = [], searchStage, searchQueries = [], searchTopic = '', searchStartedAt = null, searchNotes = [],
   loadingVariant = null, activityStatus = 'idle', inputText, setInputText, onSend,
   attachedImage, setAttachedImage, onTogglePin, pinnedMessages, onSaveItem, onRetry,
@@ -120,9 +122,23 @@ export const ChatPage: React.FC<ChatPageProps> = ({
   onOpenCanvas, onCloseCanvas, onUpgradeClick, isTemporary = false,
 }) => {
   const ax = usePageText(APP_NS, APP_TEXT);
+  // Isi obrolan dipasang setelah kerangka berkilau sempat tampil (2 frame + jeda singkat), lalu muncul dengan fade.
+  const [revealed, setRevealed] = useState(false);
+  useEffect(() => {
+    setRevealed(false);
+    let r2 = 0, t = 0;
+    const r1 = requestAnimationFrame(() => { r2 = requestAnimationFrame(() => { t = window.setTimeout(() => setRevealed(true), 120); }); });
+    return () => { cancelAnimationFrame(r1); cancelAnimationFrame(r2); clearTimeout(t); };
+  }, [chatKey]);
   const chatEndRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  // Begitu isi obrolan muncul, langsung berada di pesan terbaru (tanpa animasi gulir)
+  useLayoutEffect(() => {
+    if (!revealed) return;
+    const el = scrollContainerRef.current;
+    if (el) el.scrollTo({ top: el.scrollHeight, behavior: 'instant' as ScrollBehavior });
+  }, [revealed]);
   const [showScrollButton, setShowScrollButton] = useState(false);
   const [lastUserPrompt, setLastUserPrompt] = useState('');
   const contentRef = useRef<HTMLDivElement>(null);
@@ -471,8 +487,10 @@ export const ChatPage: React.FC<ChatPageProps> = ({
       <main ref={scrollContainerRef} onScroll={checkScroll} className="flex-1 overflow-y-auto p-4 md:px-8 pt-6 flex flex-col relative z-10 scroll-smooth" style={{ scrollbarWidth: 'none' }}>
         {isEmptyChat ? (
           isTemporary ? <GhostEmptyState /> : <EmptyState fromGhost={farewell === 'exit'} />
+        ) : (!revealed && !isSending) ? (
+          <ChatSkeleton />
         ) : (
-          <div ref={contentRef} className="max-w-3xl mx-auto flex flex-col gap-10 w-full pb-[160px]">
+          <div ref={contentRef} className="max-w-3xl mx-auto flex flex-col gap-10 w-full pb-[160px] cy-fade-in">
             {messages.map((msg, i) => {
               const isThisLastMessage = i === messages.length - 1;
               return (

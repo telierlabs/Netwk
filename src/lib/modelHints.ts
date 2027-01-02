@@ -28,9 +28,18 @@ const HINTS: Record<string, Pair> = {
   'gemini omni flash 1.2':        { id: 'Video cepat dari teks atau gambar', en: 'Fast video from text or images' },
 };
 
+import { HINT_KEYS, HINT_LOC } from './modelHintsLoc';
+
 // name = nama model yang tampil (mis. "Claude Opus 5.5"). Kosong kalau tidak dikenal.
+// lang = kode bahasa aplikasi (mis. 'ja'). Bahasa tanpa terjemahan: Inggris. jv/su memakai Indonesia.
 export function modelHint(name: string | undefined | null, lang?: string): string {
-  const h = HINTS[String(name || '').trim().toLowerCase()];
+  const key = String(name || '').trim().toLowerCase();
+  const h = HINTS[key];
   if (!h) return '';
-  return lang && lang !== 'id' ? h.en : h.id;
+  const l = String(lang || 'id');
+  if (l === 'id' || l === 'jv' || l === 'su') return h.id;
+  const base = l.split('-')[0];
+  const arr = HINT_LOC[l] || HINT_LOC[base];
+  const i = HINT_KEYS.indexOf(key);
+  return (arr && i >= 0 && arr[i]) || h.en;
 }

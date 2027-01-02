@@ -1,4 +1,5 @@
 import React, { useState, memo } from 'react';
+import { voiceDesc } from '../lib/voiceText';
 import { ArrowLeft, Check } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { useProfile } from '../hooks/useProfile';
@@ -100,7 +101,7 @@ export const VoicePage = ({ onBack, showToast }: { onBack: () => void; showToast
               <VoiceRow
                 key={v.id}
                 v={v}
-                desc={lang && lang !== 'id' ? `${v.en}.` : v.idn}
+                desc={voiceDesc(lang, v)}
                 active={v.id === selected}
                 radius={blockRadius(i, VOICES.length)}
                 onPick={handlePick}
